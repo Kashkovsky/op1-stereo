@@ -150,6 +150,13 @@ static int has_ev(int op, int track, int before, int32_t a, int32_t b)
     return 0;
 }
 static int ev_on(int track) { int n = 0; for (int i = 0; i < nev; i++) n += ev[i].track == track; return n; }
+static int one_step(void)                                 /* no before after an after: undo's step can't close between
+                                                          * (OP1_EV_TAPE_DRAINED follows an after event) */
+{
+    int after = 0;
+    for (int i = 0; i < nev; i++) { if (ev[i].before && after) return 0; after |= !ev[i].before; }
+    return 1;
+}
 
 /* the rest of the core's host stand-ins */
 uint8_t *host_cache_head, *host_rec_node; volatile uint8_t host_disk_active;
@@ -267,8 +274,11 @@ int main(void)
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
     kn_tape_split(0, A + 20000, 0);
     CHECK(clips_of(0, cl) == 2 && clips_of(1, cl) == 2 && cl[1][0] == A + 20000, "split on both");
+    CHECK(ev_on(0) == 2 && ev_on(1) == 2 && one_step(), "split on both: one undo step");
+    nev = 0;
     kn_tape_join(0, A + 20000);
     CHECK(clips_of(0, cl) == 1 && clips_of(1, cl) == 1, "join on both");
+    CHECK(ev_on(0) == 2 && ev_on(1) == 2 && one_step(), "join on both: one undo step");
     nev = 0;
     kn_tape_split(0, A + 30000, 1);
     CHECK(clips_of(0, cl) == 2 && clips_of(1, cl) == 1 && ev_on(1) == 0, "a loop split (flag 1) is the caller's, per track");

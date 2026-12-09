@@ -456,31 +456,29 @@ int kn_clip_lift_all(int32_t start, int32_t stop, void *hdr)   /* command 3, CAL
     return CLIP_LIFT_ALL(start, stop, hdr);
 }
 
-/* split / join: KeyHandler thread, before and after around the stock call */
+/* split / join: KeyHandler thread, before and after around the stock call. On a linked pair the partner's call too,
+ * both befores ahead of either after: the main loop's drained event (after an after) can't close the undo step
+ * between the two tracks */
 int kn_tape_split(int track, int32_t pos, int flag)
 {
-    edit_event(OP1_TAPE_SPLIT, track, 1, pos, pos, -1, 0);
-    int r = CLIPS_SPLIT(track, pos, flag);
-    edit_event(OP1_TAPE_SPLIT, track, 0, pos, pos, -1, 0);
     const int p = flag ? -1 : kn_pair_partner(kn_pair_link, track);
-    if (p >= 0) {
-        edit_event(OP1_TAPE_SPLIT, p, 1, pos, pos, -1, 0);
-        CLIPS_SPLIT(p, pos, flag);
-        edit_event(OP1_TAPE_SPLIT, p, 0, pos, pos, -1, 0);
-    }
+    edit_event(OP1_TAPE_SPLIT, track, 1, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_SPLIT, p, 1, pos, pos, -1, 0);
+    int r = CLIPS_SPLIT(track, pos, flag);
+    if (p >= 0) CLIPS_SPLIT(p, pos, flag);
+    edit_event(OP1_TAPE_SPLIT, track, 0, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_SPLIT, p, 0, pos, pos, -1, 0);
     return r;
 }
 int kn_tape_join(int track, int32_t pos)
 {
-    edit_event(OP1_TAPE_JOIN, track, 1, pos, pos, -1, 0);
-    int r = CLIPS_JOIN(track, pos);
-    edit_event(OP1_TAPE_JOIN, track, 0, pos, pos, -1, 0);
     const int p = kn_pair_partner(kn_pair_link, track);
-    if (p >= 0) {
-        edit_event(OP1_TAPE_JOIN, p, 1, pos, pos, -1, 0);
-        CLIPS_JOIN(p, pos);
-        edit_event(OP1_TAPE_JOIN, p, 0, pos, pos, -1, 0);
-    }
+    edit_event(OP1_TAPE_JOIN, track, 1, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_JOIN, p, 1, pos, pos, -1, 0);
+    int r = CLIPS_JOIN(track, pos);
+    if (p >= 0) CLIPS_JOIN(p, pos);
+    edit_event(OP1_TAPE_JOIN, track, 0, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_JOIN, p, 0, pos, pos, -1, 0);
     return r;
 }
 
