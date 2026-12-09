@@ -162,3 +162,8 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   blocks, each from a silent line.
 - `strip_width_page_test.c` drives the WIDTH stop through the feature's input, event and overlay. It covers the
   keys, the cap, lines of at most 16 px, the `4:` and `3:` rows (a time alone saves as `3:`), and a tape switch.
+
+## Hardware result
+
+2026-12-09, owner's OP-1 on test build 1 (`op1-stereo-test1.op1`, SHA-256 `6829f2ea...dfc98`, owner's workshop plugin
+set): every checklist step passed. No slap after stop and locate, no echo after unmute.
