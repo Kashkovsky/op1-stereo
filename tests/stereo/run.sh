@@ -9,7 +9,7 @@ flags="-O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined
 printf 'clipboard header writers: '                  # one writer, op1_clipboard_write: it forgets a pair lift
 if grep -rnE '\*\) *0x01AA71[01][0-9A-Fa-f] *=[^=]' "$sdk" --include='*.c' --include='*.h'; then echo FAIL; exit 1; fi
 echo ok
-for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_test pairs_edit_test; do
+for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_test pairs_edit_test pairs_undo_test; do
     cc $flags "$root/tests/stereo/$t.c" -o "$out/$t"
     printf '%s: ' "$t"
     "$out/$t" | tail -1

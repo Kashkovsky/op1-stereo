@@ -609,7 +609,14 @@ static void ej_step(void)
     int i0 = H->ej_in > c0 ? H->ej_in - c0 : 0, i1 = H->ej_out - c0 < UNDO_CHUNK_SAMPLES ? H->ej_out - c0 : UNDO_CHUNK_SAMPLES;
     const int16_t *s0 = (const int16_t *)slot_p(0), *s1 = (const int16_t *)slot_p(1),
                   *s2 = (const int16_t *)slot_p(2), *s3 = (const int16_t *)slot_p(3);
-    if (H->ej_kind == OP_BOUNCE) { if (!read_four(c)) return; }   /* refused (recording, a queued edit): retry */
+    int lead = 0;                                   /* the job's first track. Bounce on a linked pair: the other track
+                                                     * takes lead's chunk as written, the sum of the tracks before it */
+    while (!(H->ej_mask >> lead & 1)) lead++;
+    const int16_t *same = H->ej_kind == OP_BOUNCE && t != lead ? (const int16_t *)slot_p(lead) : 0;
+    if (same) {                                     /* refused (recording, a queued edit): retry */
+        if (op1_tape_read(lead, c0, UNDO_CHUNK_SAMPLES, (int16_t *)slot_p(lead)) < 0 ||
+            op1_tape_read(t, c0, UNDO_CHUNK_SAMPLES, (int16_t *)slot_p(t)) < 0) return;
+    } else if (H->ej_kind == OP_BOUNCE) { if (!read_four(c)) return; }
     else if (op1_tape_read(t, c0, UNDO_CHUNK_SAMPLES, (int16_t *)slot_p(t)) < 0) return;
     if (H->ej == 1) {                               /* bounce, pass 1: the sum's peak */
         for (int i = i0; i < i1; i++) {
@@ -629,6 +636,7 @@ static void ej_step(void)
                         : H->ej_pair && op1_clipboard_slot(t) ? op1_clipboard_slot(t) : op1_clipboard_slot(H->ej_src);
     for (int i = 0; i < UNDO_CHUNK_SAMPLES; i++) {
         if (i < i0 || i >= i1) { dst[i] = old[i]; continue; }
+        if (same) { dst[i] = same[i]; continue; }
         int32_t k = c0 + i - H->ej_in, v;
         if (H->ej_kind == OP_BOUNCE) v = (int32_t)s0[i] + s1[i] + s2[i] + s3[i];
         else if (H->ej_kind == OP_MERGE) v = clip_sum(k, t);
