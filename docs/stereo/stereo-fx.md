@@ -143,6 +143,10 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   to tape L / R in its master mix stage. You hear the width on playback, not while recording. The map covers this
   gap in section 3.
 - Bounce copies the recorded tracks without the stage, as it does without the strip.
+- The stage clips hard at full scale, before the fader. Where x and d peak together, L or R reaches full scale once
+  the track peaks above 1 / (1 + w) of it: about 57 % at full width (w = 0.75), 73 % at half width. A loud track at
+  high width clips on L and R, the fader cannot undo it, and the mono sum then differs from the dry track. Turn the
+  strip's LEVEL down on the TAPE stop before widening a loud track. The DSP is unchanged.
 - The strip's start cap (`TS_MAX`) counts mono chain starts. The stage is bounded by the ON cap of two, and starts
   one a block. Two widths switched on in the same block reach stereo one block (1.5 ms) apart.
 
