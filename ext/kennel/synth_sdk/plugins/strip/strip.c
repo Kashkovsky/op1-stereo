@@ -14,7 +14,7 @@
  * TS_MAX (2) ON at once: a third ON is refused with a message.
  * The WIDTH stop (op1-stereo, after TAPE in the Shift + T2 cycle) sets the tape strip's stereo stage (tw_dsp.h) on the
  * same track: blue WIDTH, green TIME, Shift + green ON / OFF (the same ON as the TAPE stop). WIDTH and TIME live in
- * word 7 (op1_bus.h OP1_TAPE_WIDTH / OP1_TAPE_TIME); rows with any are saved as "4:" (word 7 in hex), else as "3:".
+ * word 7 (op1_bus.h OP1_TAPE_WIDTH / OP1_TAPE_TIME); rows with a WIDTH are saved as "4:" (word 7 in hex), else as "3:".
  *
  * Opened from the mixer (owner 2026-11-12): on the mixer's EQ page (T2), Shift + T2. It opens on the instrument that
  * plays; Shift + T2 again shows the other strip, then the TAPE stop (the tape strips, on R246's selected track: T1..T4
@@ -394,7 +394,8 @@ static void save(int b)
 }
 /* tape rows "strip.tp1".."tp4": "3:" + per track seven words (4 hex digits) + word 7 (0..3: ON 1, FOLLOW 2); 3.3's
  * "2:" rows read the same with their DRIVE words moved onto 3.4's law (drive_v1). "4:" (op1-stereo, only while a track
- * has a WIDTH or TIME, so other rows stay readable by 3.4): word 7 as 4 hex digits (ON, FOLLOW, TIME, WIDTH) */
+ * has a WIDTH, so other rows stay readable by 3.4; a TIME without one is dropped): word 7 as 4 hex digits (ON, FOLLOW,
+ * TIME, WIDTH) */
 #define TROW (2 + OP1_TAPE_NTRK * (4 * CS_NP + 1))
 #define TROW4 (2 + OP1_TAPE_NTRK * (4 * CS_NP + 4))
 #define W7_SAVED (OP1_TAPE_ON | OP1_TAPE_FOLLOW | OP1_TAPE_TIME | OP1_TAPE_WIDTH)
@@ -434,7 +435,7 @@ static void tape_save(int tape)
     char t[TROW4 + 1], *q = t;
     volatile uint16_t (*W)[8] = op1_tape_words();
     int v4 = 0;
-    for (int k = 0; k < OP1_TAPE_NTRK; k++) v4 |= (W[k][7] & (OP1_TAPE_TIME | OP1_TAPE_WIDTH)) != 0;
+    for (int k = 0; k < OP1_TAPE_NTRK; k++) v4 |= (W[k][7] & OP1_TAPE_WIDTH) != 0;   /* a TIME alone is not heard */
     *q++ = v4 ? '4' : '3'; *q++ = ':';
     for (int k = 0; k < OP1_TAPE_NTRK; k++) {
         for (int c = 0; c < CS_NP + v4; c++) {

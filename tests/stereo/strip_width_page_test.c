@@ -146,6 +146,14 @@ int main(void)
     saved = store[find("strip", "tp1")].val;
     CHECK(saved[0] == '3' && strlen(saved) == TROW, "no width: saved as 3: (%c, %d chars)", saved[0], (int)strlen(saved));
 
+    /* a TIME with every width 0 is not heard: still a 3: row */
+    for (int i = 0; i < 4; i++) key(KEY_T2, 1);
+    turn(1, 3, 0);
+    for (int i = 0; i < 2; i++) key(KEY_T2, 1);
+    FEATURE_strip.event(OP1_EV_SERVICE, 0);
+    saved = store[find("strip", "tp1")].val;
+    CHECK(TIMEF(1) && !WIDTH(1) && saved[0] == '3' && strlen(saved) == TROW, "a TIME alone: saved as 3: (%c, %d chars)", saved[0], (int)strlen(saved));
+
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails != 0;
 }

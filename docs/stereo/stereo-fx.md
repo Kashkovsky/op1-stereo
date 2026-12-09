@@ -35,7 +35,8 @@ pair, and the strip gets one stereo stage, WIDTH, to prove it. The reverse-engin
   ones, line for line. A muted track with no pre-fader reader resets the stage. One stage starts a block, since a
   start clears 4 KB. Another track that would start stays mono that block and starts in the next.
 - `strip.c`: a WIDTH stop in the Shift + T2 cycle (below). Tape rows are saved as `4:` (word 7 as 4 hex digits)
-  while any track has a width or time, and as the old `3:` otherwise, so 3.4 can still read them.
+  while any track has a width, and as the old `3:` otherwise, so 3.4 can still read them. A time set with every
+  width at 0 % is not heard, and is not saved.
 
 **Why this effect.** It costs one multiply and two saturated adds a sample. Its memory and cache traffic are fixed:
 4 KB of line, 128 bytes read and 128 bytes written per block. It stays mono-compatible. A ping-pong delay needs
@@ -156,4 +157,4 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   (`ref_ts_block_332.h`) over 6,000 random blocks, and that two stages switched on together start in different
   blocks, each from a silent line.
 - `strip_width_page_test.c` drives the WIDTH stop through the feature's input, event and overlay. It covers the
-  keys, the cap, lines of at most 16 px, the `4:` and `3:` rows, and a tape switch.
+  keys, the cap, lines of at most 16 px, the `4:` and `3:` rows (a time alone saves as `3:`), and a tape switch.
