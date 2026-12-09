@@ -357,10 +357,11 @@ int kn_clip_service(void)                             /* CALL audio_clipboard_se
  * the same command (so undo keeps both tracks in one step, and STEFAN reloads both):
  *   lift   the partner's [start, stop) by R246's own lift into the second half of the clipboard buffer (pair_buf, so a
  *          pair lift holds 45 s, as a lift of all four holds 22.5 s), its clip rows cut to the range (kn_clips_cut)
- *   drop   the partner gets its own lifted half when the clipboard holds a pair lift, else the same mono audio (a mono
- *          clip on a stereo track plays in the centre): a clip row as R246 built the dropped one, and the audio by
- *          op1_tape_restore, the file path undo's paste uses. Dropped on the other side of the pair than it was lifted
- *          from, the halves swap first, so left stays left
+ *   drop   the partner gets its own lifted half when the clipboard holds a pair lift, the same audio when it holds a
+ *          lift of a track that is not linked (a mono clip on a stereo track plays in the centre), and nothing when it
+ *          holds one side of a linked pair (a lift of 45 s or more, or a slide of one): a clip row as R246 built the
+ *          dropped one, and the audio by op1_tape_restore, the file path undo's paste uses. Dropped on the other side
+ *          of the pair than it was lifted from, the halves swap first, so left stays left
  *   split, join (scissors, Shift + scissors)  R246's own call on the partner. Not the loop splits before a lift of all
  *          four (flag 1): those split every track already
  * A pair lift of 45 s or more lifts the selected track only (kn_pairs.c refuses it at the key when it can see it). */
@@ -403,6 +404,7 @@ static void pair_drop(int dst, void *pool, const int32_t *clip)
     const int q = kn_pair_partner(kn_pair_link, dst);
     if (q < 0 || CB_KIND != 1 || CB_CHANNEL < 0 || CB_CHANNEL > 3) return;
     const int pair = pair_clip();
+    if (!pair && kn_pair_partner(kn_pair_link, CB_CHANNEL) >= 0) return;   /* one side of a linked pair: that side only */
     int16_t *src = pair ? pair_buf() : CB_SLOTS[CB_CHANNEL];
     if (!src) return;
     if (pair && pc_side != (dst & 1)) {               /* CB_BUF holds the other side: swap, so dst gets its own */

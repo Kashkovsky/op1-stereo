@@ -109,15 +109,24 @@ int host_clip_service(void)                               /* R246's audio_clipbo
     }
     return 0;
 }
-static void queue(int cmd, int ch, int32_t a, int32_t b, int32_t id)
+static void put(int cmd, int ch, int32_t a, int32_t b, int32_t id, int32_t slide)
 {
     int32_t *e = &host_clipq[(host_clip_prod & 15) * 8];
-    memset(e, 0, 32); e[0] = cmd; e[1] = ch; e[2] = a; e[3] = b; e[6] = id;
+    memset(e, 0, 32); e[0] = cmd; e[1] = ch; e[2] = a; e[3] = b; e[6] = id; e[7] = slide;
     host_clip_prod = (host_clip_prod + 1) & 15;
-    kn_clip_service();
 }
+static void queue(int cmd, int ch, int32_t a, int32_t b, int32_t id) { put(cmd, ch, a, b, id, 0); kn_clip_service(); }
 static void lift(int ch, int32_t pos) { const int id = find_clip(ch, pos); queue(2, ch, P_REC(id)[1], P_REC(id)[2], id); }
 static void drop(int ch, int32_t at) { host_track = ch; queue(0, ch, at, 0, -1); }
+static void slide(int ch, int32_t pos, int32_t to)        /* R246's clip slide: a queued lift (0x01A57E80), then a drop
+                                                          * flagged as a slide (0x019ACFDE); the lift key never sees it */
+{
+    const int id = find_clip(ch, pos);
+    host_track = ch;
+    put(2, ch, P_REC(id)[1], P_REC(id)[2], id, 0);
+    put(0, ch, to, 0, -1, 1);
+    kn_clip_service();
+}
 
 /* events undo would see */
 static struct { int op, track, before; int32_t start, stop; } ev[64];
@@ -283,6 +292,23 @@ int main(void)
         CHECK(toasts == 0 && kn_pair_clip_side(1) && is(1, 0, H - 1, -1, 0), "a sample under 45 s: a pair lift");
         CHECK(guard_kept() && kn_pair_clip_side(1)[0] == pat(1, 0) && kn_pair_clip_side(1)[H - 2] == pat(1, H - 2) &&
               kn_pair_clip_side(0)[H - 2] == pat(0, H - 2), "a sample under 45 s: both sides whole, nothing past"); }
+
+    /* 6c. R246's clip slide on a pair. Under 45 s both tracks move. 45 s or more only the selected track's lift fits:
+     * its drop leaves track 2 byte for byte (not track 1's audio over track 2's), on this pair and the other */
+    reset(); record(0, A, B); record(1, A, B); sync_shadow(); kn_pair_link = 1;
+    slide(0, A + 10, AT);
+    CHECK(is(0, AT, L, 0, A) && is(1, AT, L, 1, A) && is(0, A, L, -1, 0) && is(1, A, L, -1, 0), "slide on a pair: both move");
+    CHECK(same_outside(0, A, AT + L) && same_outside(1, A, AT + L), "slide on a pair: nothing outside the ranges");
+    {   const int32_t N = 0x1E47F4 + 5 * 44100, SL = 4410;
+        reset(); record(0, 0, N); record(1, 0, N); record(2, A, B); sync_shadow(); kn_pair_link = 1;
+        slide(0, 10, SL);
+        CHECK(toasts == 1 && is(0, SL, N, 0, 0), "50 s slide on a pair: track 1 moves, said so");
+        CHECK(!memcmp(trk(1), shadow + NS, (size_t)NS * 2) && clips_of(1, cl) == 1 && cl[0][0] == 0 && cl[0][1] == N,
+              "50 s slide on a pair: track 2 untouched, its clip too");
+        kn_pair_link = 3; sync_shadow();
+        drop(2, AT + 0x400000);
+        CHECK(is(2, AT + 0x400000, N, 0, 0) && !memcmp(trk(3), shadow + 3 * (size_t)NS, (size_t)NS * 2) && clips_of(3, cl) == 0,
+              "one side of a pair dropped on the other pair: track 3 only"); }
 
     /* 7. a clipboard written by another feature (copy loop) is no pair lift any more */
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
