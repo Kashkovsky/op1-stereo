@@ -74,6 +74,15 @@ int16_t *op1_clipboard_slot(int ch)
     return cb_slot[ch];
 }
 int op1_clipboard_write(int m, int32_t len) { (void)m; (void)len; return -1; }
+static int16_t cpat(int t, int32_t k) { return (int16_t)(300 * (t + 1) + (k * 11 + t * 7) % 1999 - 1000); }
+static void clipboard(int ch, int pair, int32_t len)       /* ch -1: a lift of all four */
+{
+    cb_kind = 1; cb_ch = ch; cb_pair = pair; cb_len = len;
+    for (int t = 0; t < 4; t++) {
+        for (int32_t k = 0; k < len; k++) cb_buf[t][k] = cpat(t, k);
+        cb_slot[t] = ch < 0 || t == ch ? cb_buf[t] : 0;
+    }
+}
 
 /* the rest of the core's API, as far as undo uses it */
 static uint8_t area_mem[(UNDO_SLOTS + 2) * CHUNK_BYTES];
@@ -117,6 +126,15 @@ static int same_outside(int t, int32_t a, int32_t b)      /* track t equals the 
 }
 static int untouched(int t) { return !memcmp(trk(t), shadow + (size_t)t * NS, (size_t)NS * 2); }
 static int16_t old(int t, int32_t i) { return shadow[(size_t)t * NS + i]; }
+static int holds(int t, int32_t at, int32_t n, int c)    /* track t [at, at + n) holds clipboard track c's audio (c 4:
+                                                          * all four summed) */
+{
+    for (int32_t k = 0; k < n; k++) {
+        const int32_t v = c < 4 ? cpat(c, k) : cpat(0, k) + cpat(1, k) + cpat(2, k) + cpat(3, k);
+        if (trk(t)[at + k] != v) return 0;
+    }
+    return 1;
+}
 
 int main(void)
 {
@@ -152,6 +170,39 @@ int main(void)
     keys(1, 1); run();
     CHECK(trk(0)[LI] == old(0, LI) + old(1, LI) + old(2, LI) + old(3, LI) && untouched(1) && untouched(2) && untouched(3),
           "unlinked bounce: track 1 only");
+
+    /* 4. merge (Shift + drop) of a lift of all four onto a linked pair: the four summed on both tracks (centred), not
+     * each track its own slot */
+    const int32_t P = 300000, N = 50000;
+    reset(2000); link_now = 1; sel = 0; pos = P; clipboard(-1, 0, N);
+    keys(0, 1); run();
+    CHECK(holds(0, P, N, 4) && holds(1, P, N, 4), "merge of all four onto a pair: the sum on both");
+    CHECK(same_outside(0, P, P + N) && same_outside(1, P, P + N) && untouched(2) && untouched(3), "merge of all four: nothing else");
+
+    /* 5. a pair lift of 1 + 2 merged and pasted onto the other pair: left on track 3, right on track 4 */
+    reset(2000); link_now = 3; sel = 2; pos = P; clipboard(0, 1, N);
+    keys(0, 1); run();
+    CHECK(holds(2, P, N, 0) && holds(3, P, N, 1), "pair lift merged onto 3 + 4: left on 3, right on 4");
+    CHECK(untouched(0) && untouched(1) && same_outside(2, P, P + N) && same_outside(3, P, P + N), "pair merge: nothing else");
+    reset(2000); link_now = 3; sel = 2; loop_on = 1; loop_in = LI; loop_out = LO; clipboard(0, 1, N);
+    keys(1, 0); run();
+    CHECK(holds(2, LO, N, 0) && holds(3, LO, N, 1), "pair lift pasted onto 3 + 4: left on 3, right on 4");
+    CHECK(untouched(0) && untouched(1) && same_outside(2, LO, LO + N) && same_outside(3, LO, LO + N), "pair paste: nothing else");
+    reset(2000); link_now = 1; sel = 0; loop_on = 1; loop_in = LI; loop_out = LO; clipboard(1, 1, N);
+    keys(1, 0); run();
+    CHECK(holds(0, LO, N, 0) && holds(1, LO, N, 1), "pair lift (from track 2) pasted onto its own pair: its sides");
+
+    /* 6. one side of a linked pair (lifted alone, 45 s or more) stays on the selected track, as the drop; a lift of a
+     * track that is not linked goes onto both (centred) */
+    reset(2000); link_now = 1; sel = 0; loop_on = 1; loop_in = LI; loop_out = LO; clipboard(0, 0, N);
+    keys(1, 0); run();
+    CHECK(holds(0, LO, N, 0) && untouched(1), "one side of a pair pasted: track 2 untouched");
+    reset(2000); link_now = 1; sel = 0; pos = P; clipboard(0, 0, N);
+    keys(0, 1); run();
+    CHECK(holds(0, P, N, 0) && untouched(1), "one side of a pair merged: track 2 untouched");
+    reset(2000); link_now = 1; sel = 0; loop_on = 1; loop_in = LI; loop_out = LO; clipboard(2, 0, N);
+    keys(1, 0); run();
+    CHECK(holds(0, LO, N, 2) && holds(1, LO, N, 2) && untouched(2) && untouched(3), "a mono lift pasted onto a pair: both");
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     free(tape); free(shadow);
