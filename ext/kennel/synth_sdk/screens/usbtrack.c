@@ -120,6 +120,27 @@ volatile uint8_t kn_tape_dirty kn_hot, kn_tape_want kn_hot, kn_tape_busy kn_hot,
 int16_t kn_tape_mod[OP1_BUS_NMOD] kn_hot;
 volatile uint8_t kn_tape_mod_fresh kn_hot, kn_tape_fol kn_hot;
 volatile uint32_t kn_tape_sblk, kn_tape_calls, kn_tape_cyc, kn_tape_cy_max;
+/* CPU shed (kennel/kn_shed.c kn_bypass_tick): an overload while a stereo stage runs folds the stages to mono before any
+ * plugin is blamed. kn_tape_wide: the tracks made stereo since kn_bypass_tick last read it (once a block). While
+ * kn_tape_wshed the insert sees every width 0 (the stages fade out and stop, as a width turned to 0) and a width-only
+ * track is not wanted; the player's words stay as set and saved. Latched until a width changes (kn_tape_wsig): the
+ * player turns the stages back on, the load never does, so a load near the limit cannot flap them on and off. */
+volatile uint8_t kn_tape_wide kn_hot, kn_tape_wshed kn_hot;
+static uint32_t kn_tape_wsig;
+static uint32_t kn_tape_widths(void)                        /* the four widths, 7 bits each */
+{
+    uint32_t s = 0;
+    for (int t = 0; t < TR_N; t++) s |= (uint32_t)((kn_tape_kw[t][7] & OP1_TAPE_WIDTH) >> OP1_TAPE_WIDTH_SH) << (7 * t);
+    return s;
+}
+int kn_tape_shed(void)                                      /* 1: shed now; 0: already shed */
+{
+    if (kn_tape_wshed) return 0;
+    kn_tape_wsig = kn_tape_widths();
+    kn_tape_wshed = 1;
+    kn_tape_dirty = 1;
+    return 1;
+}
 int op1_tape_insert(op1_tape_insert_fn fn)
 {
     if (fn && kn_tape_fn && kn_tape_fn != fn) return -1;
@@ -135,12 +156,14 @@ void op1_tape_changed(void) { kn_tape_dirty = 1; }
 static uint8_t kn_tape_wanted(void)                         /* ON and any stage off neutral (op1_bus.h); kn_tape_fol */
 {
     uint8_t m = 0, f = 0;
+    if (kn_tape_wshed && kn_tape_widths() != kn_tape_wsig) kn_tape_wshed = 0;   /* the player moved a width */
+    const uint16_t wb = kn_tape_wshed ? 0 : OP1_TAPE_WIDTH;
     for (int t = 0; t < TR_N; t++) {
         const volatile uint16_t *w = kn_tape_kw[t];
         if (!(w[7] & OP1_TAPE_ON)) continue;
         if (w[7] & OP1_TAPE_FOLLOW) f |= (uint8_t)(1 << t);
         if (w[OP1_BUS_HPF] || w[OP1_BUS_LPF] < 32767 || w[OP1_BUS_GAIN] != 16384 || w[OP1_BUS_DRIVE] ||
-            w[OP1_BUS_LEVEL] != 16384 || (w[7] & OP1_TAPE_WIDTH)) m |= (uint8_t)(1 << t);
+            w[OP1_BUS_LEVEL] != 16384 || (w[7] & wb)) m |= (uint8_t)(1 << t);
     }
     kn_tape_fol = f;
     return m;
@@ -154,7 +177,14 @@ kn_audio_text uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, 
     const uint8_t m = kn_tape_mask;
     if (!fn || !m) return 0;
     uint8_t st = 0;
-    const op1_tape_blk b = { tr, g, (const volatile uint16_t (*)[8])kn_tape_kw, kn_tape_mod_fresh ? kn_tape_mod : 0, m,
+    uint16_t kw0[TR_N][8];
+    const volatile uint16_t (*kw)[8] = kn_tape_kw;
+    if (kn_tape_wshed) {                                    /* shed: the stages see width 0 */
+        for (int t = 0; t < TR_N; t++) for (int c = 0; c < 8; c++) kw0[t][c] = kn_tape_kw[t][c];
+        for (int t = 0; t < TR_N; t++) kw0[t][7] &= (uint16_t)~OP1_TAPE_WIDTH;
+        kw = (const volatile uint16_t (*)[8])kw0;
+    }
+    const op1_tape_blk b = { tr, g, kw, kn_tape_mod_fresh ? kn_tape_mod : 0, m,
                              (uint8_t)(usb_tracks_live || fr_tracks_needed()), (uint8_t)stefan, tr_r, &st };
     const uint32_t t0 = op1_cycles();
     const uint8_t busy = fn(&b);
@@ -165,6 +195,7 @@ kn_audio_text uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, 
 #ifndef OP1_HOST
     sm_cy[SMC_FX] += d;                                     /* the resource monitor's FX class, as the bus insert */
 #endif
+    kn_tape_wide |= (uint8_t)(st & m);
     return (uint8_t)(st & m);
 }
 

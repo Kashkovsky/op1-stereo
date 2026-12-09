@@ -75,7 +75,23 @@ kn_audio_text void kn_shed_rendered(int v, uint32_t cycles)
 kn_audio_text static void kill(int v) { volatile int32_t *s = VS(v); s[1] = 0; s[0] = 8; seen_age[v] = 0x7FFFFFFF; }
 
 static uint16_t over_blocks kn_hot;
-kn_audio_text int kn_bypass_tick(uint32_t used) { return kn_overrun_tick(&over_blocks, used); }
+extern volatile uint8_t kn_tape_wide;                    /* screens/usbtrack.c: the tape's stereo stages */
+int kn_tape_shed(void);
+void op1_toast(const char *text);
+static __attribute__((noinline)) int tape_shed(void)    /* once per overload: out of the hot section */
+{
+    if (!kn_tape_shed()) return 0;
+    op1_toast("tape width off: CPU");
+    return 1;
+}
+/* An overload while a tape stereo stage ran this block sheds the stages (latched, usbtrack.c) instead of a plugin, and
+ * the count restarts: a plugin is blamed only if the overruns go on without them. */
+kn_audio_text int kn_bypass_tick(uint32_t used)
+{
+    const uint8_t wide = kn_tape_wide;
+    kn_tape_wide = 0;
+    return kn_overrun_tick(&over_blocks, used) && !(wide && tape_shed());
+}
 
 kn_audio_text int kn_shed_end(uint32_t used)
 {

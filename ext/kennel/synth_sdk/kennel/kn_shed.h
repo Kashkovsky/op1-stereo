@@ -25,7 +25,9 @@ void kn_shed_ramp(int16_t *out);                   /* after the KN_SHED_RAMP ren
 void kn_shed_rendered(int v, uint32_t cycles);     /* a plugin voice rendered (not silenced) this block */
 extern volatile uint32_t kn_shed_voices;           /* voices shed since boot (resource monitor) */
 /* Last resort after shedding: a callback over the whole measured block (kn_audio_block_cycles()) for
- * KN_BYPASS_BLOCKS blocks in a row; 1 = bypass the heaviest plugin now (and the count restarts). */
+ * KN_BYPASS_BLOCKS blocks in a row; 1 = bypass the heaviest plugin now (and the count restarts). Reached while a tape
+ * stereo stage ran that block, it sheds the stages instead (screens/usbtrack.c kn_tape_shed, once until a width moves),
+ * returns 0 and restarts the count. */
 #define KN_BYPASS_BLOCKS 64
 int  kn_bypass_tick(uint32_t used);
 /* The count behind kn_bypass_tick, for any owner of its own count (kn_drum_synth.c, per provider): a callback at or
