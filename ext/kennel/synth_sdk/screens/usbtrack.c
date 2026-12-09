@@ -19,6 +19,7 @@ typedef int32_t tr_word;                                    /* layout written by
 #endif
 volatile tr_word tr_rec[1 + 16 * 4];                      /* count, then {src, dest, track, N} (hook.S) */
 int16_t tr_out[TR_N][64];
+int16_t tr_r[TR_N][64];                                     /* stereo tracks' right channels (op1_bus.h op1_tape_stereo) */
 volatile int16_t tr_peak[TR_N];
 /* the tracks' gathered samples as pairs: word i of pair p = track 2p (low half) | track 2p + 1 (high half), so one
  * dual MAC filters two tracks (screens/tr_rs.S); the gather writes the halves through int16 views */
@@ -126,6 +127,7 @@ int op1_tape_insert(op1_tape_insert_fn fn)
     return 0;
 }
 int op1_tape_insert_on(void) { return kn_tape_fn != 0; }
+int op1_tape_stereo(void) { return 1; }
 volatile uint16_t (*op1_tape_words(void))[8] { return kn_tape_kw; }
 void op1_tape_changed(void) { kn_tape_dirty = 1; }
 static uint8_t kn_tape_wanted(void)                         /* ON and any stage off neutral (op1_bus.h); kn_tape_fol */
@@ -136,20 +138,22 @@ static uint8_t kn_tape_wanted(void)                         /* ON and any stage 
         if (!(w[7] & OP1_TAPE_ON)) continue;
         if (w[7] & OP1_TAPE_FOLLOW) f |= (uint8_t)(1 << t);
         if (w[OP1_BUS_HPF] || w[OP1_BUS_LPF] < 32767 || w[OP1_BUS_GAIN] != 16384 || w[OP1_BUS_DRIVE] ||
-            w[OP1_BUS_LEVEL] != 16384) m |= (uint8_t)(1 << t);
+            w[OP1_BUS_LEVEL] != 16384 || (w[7] & OP1_TAPE_WIDTH)) m |= (uint8_t)(1 << t);
     }
     kn_tape_fol = f;
     return m;
 }
-/* this block's tape insert on tr (R246's track outs or STEFAN's tm_v) with gains g (L 0..3, R 4..7) */
-kn_audio_text void kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan)
+/* this block's tape insert on tr (R246's track outs or STEFAN's tm_v) with gains g (L 0..3, R 4..7); returns the
+ * tracks it made stereo (their right channels in tr_r) */
+kn_audio_text uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan)
 {
     extern int fr_tracks_needed(void);
     const op1_tape_insert_fn fn = kn_tape_fn;
     const uint8_t m = kn_tape_mask;
-    if (!fn || !m) return;
+    if (!fn || !m) return 0;
+    uint8_t st = 0;
     const op1_tape_blk b = { tr, g, (const volatile uint16_t (*)[8])kn_tape_kw, kn_tape_mod_fresh ? kn_tape_mod : 0, m,
-                             (uint8_t)(usb_tracks_live || fr_tracks_needed()), (uint8_t)stefan };
+                             (uint8_t)(usb_tracks_live || fr_tracks_needed()), (uint8_t)stefan, tr_r, &st };
     const uint32_t t0 = op1_cycles();
     const uint8_t busy = fn(&b);
     const uint32_t d = op1_cycles() - t0;
@@ -159,6 +163,7 @@ kn_audio_text void kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int
 #ifndef OP1_HOST
     sm_cy[SMC_FX] += d;                                     /* the resource monitor's FX class, as the bus insert */
 #endif
+    return (uint8_t)(st & m);
 }
 
 /* decided once per block, after the tape mix (fxroute.c fr_snap), for the next one: the mix hooks and the resampler of
@@ -318,6 +323,20 @@ static void tp_gt_s(const int16_t *src, int16_t *trk, int32_t n)
 {
     for (int32_t i = 0; i < n; i++) trk[2 * i] = sat16(trk[2 * i] + src[i]);
 }
+static void tp_mix_s(volatile int16_t *l, volatile int16_t *r, const volatile int16_t *g, const int16_t *tr)
+{
+    int16_t gl[TR_N], gr[TR_N];
+    for (int t = 0; t < TR_N; t++) { gl[t] = g[t]; gr[t] = g[4 + t]; }
+    for (int n = 0; n < 64; n++) {
+        int32_t a = 0, b = 0;
+        for (int t = 0; t < TR_N; t++) {
+            const int16_t x = tr[64 * t + n];
+            a = sat16(a + rmul(gl[t], x));
+            b = sat16(b + rmul(gr[t], x));
+        }
+        l[n] = (int16_t)a; r[n] = (int16_t)b;
+    }
+}
 #endif
 
 /* the takeover's gather: ba / bb = R246's buffers (or the check's shadows), 0 on the fast path */
@@ -374,23 +393,16 @@ static void tp_rs_lr(const int16_t *ba, const int16_t *bb, volatile int16_t *out
     const tr_rs_job j = { tp_lr, COEF, (int16_t *)out_r, (int16_t *)out_l, pos, inc, GAIN0, (int16_t)(gain_inc ? *gain_inc : 0) };
     tr_rs_pair(&j);
 }
-static void tp_mix(volatile int16_t *L, volatile int16_t *R)
+/* the fast path's sum: every track mono (st 0) as before; with stereo tracks (op1_bus.h) one pass per side, the same
+ * kernel: L from the track outs, R from tr_r, where a mono track's samples are copied first */
+static int16_t tp_side[64];                                 /* the side a pass computes and drops */
+static void tp_mix(volatile int16_t *L, volatile int16_t *R, uint8_t st)
 {
-#ifdef TP_ASM
-    tp_mix_s(L, R, tm_g, tr_out[0]);
-#else
-    int16_t gl[TR_N], gr[TR_N];
-    for (int t = 0; t < TR_N; t++) { gl[t] = tm_g[t]; gr[t] = tm_g[4 + t]; }
-    for (int n = 0; n < 64; n++) {
-        int32_t l = 0, r = 0;
-        for (int t = 0; t < TR_N; t++) {
-            const int16_t x = tr_out[t][n];
-            l = sat16(l + rmul(gl[t], x));
-            r = sat16(r + rmul(gr[t], x));
-        }
-        L[n] = (int16_t)l; R[n] = (int16_t)r;
-    }
-#endif
+    if (!st) { tp_mix_s(L, R, tm_g, tr_out[0]); return; }
+    for (int t = 0; t < TR_N; t++)
+        if (!(st >> t & 1)) for (int n = 0; n < 64; n++) tr_r[t][n] = tr_out[t][n];
+    tp_mix_s(L, tp_side, tm_g, tr_out[0]);
+    tp_mix_s(tp_side, R, tm_g, tr_r[0]);
 }
 /* The fast path's insertion point for per-track processing (the tape strips, kn_tape_run): the four track outs (pre
  * fader, 64 samples each, at 44.1 kHz after R246's resampler) after the gather and before the gains and the sum,
@@ -399,8 +411,7 @@ int32_t tp_resample(int32_t pos, int32_t inc, const int16_t *gain_inc)   /* -> p
 {
     if (tp_fast) {
         tp_gather(pos, inc, gain_inc, 0, 0);
-        kn_tape_run(tr_out, tm_g, 0);
-        tp_mix(TP_L, TP_R);
+        tp_mix(TP_L, TP_R, kn_tape_run(tr_out, tm_g, 0));
     } else {
         tp_gather(pos, inc, gain_inc, GB_A, GB_B);
         tp_rs_lr(GB_A, GB_B, TP_L, TP_R, pos, inc, gain_inc);

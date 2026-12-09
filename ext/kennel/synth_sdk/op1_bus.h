@@ -65,18 +65,33 @@ void op1_bus_gate(const volatile uint8_t *ui, const volatile uint8_t *au);
 #define OP1_TAPE_NTRK 4
 #define OP1_TAPE_ON 1                   /* word 7: the strip ON */
 #define OP1_TAPE_FOLLOW 2               /* word 7: the track follows the master LFO's strip targets (wanted while it runs) */
+/* Stereo tracks (op1-stereo cores, which export op1_tape_stereo; a file that calls it is refused by older cores). The
+ * block carries two more fields. An insert that makes track t stereo writes its left channel into tr[t], its right
+ * channel into tr_r[t], and sets bit t in *stereo. The mix then sums tr[t] x g[t] into tape L and tr_r[t] x g[4 + t]
+ * into tape R, the same pan law and rounding as a mono track. Tracks without the bit stay mono, exactly as before
+ * (tr_r[t] is not read). *stereo is 0 when the call starts. Readers of the track outs (USB track channels, FX2 aux,
+ * sidechain) hear tr[t], the left channel. Word 7 bits 2..14 belong to the insert's stereo stage: OP1_TAPE_TIME and
+ * OP1_TAPE_WIDTH (0 = mono); a track that is ON with any width is wanted, flat or not. */
+#define OP1_TAPE_TIME 0x00FC            /* word 7 bits 2..7: the stereo stage's time, 0..63 (the strip: 0 = 20 ms) */
+#define OP1_TAPE_TIME_SH 2
+#define OP1_TAPE_WIDTH 0x7F00           /* word 7 bits 8..14: the stereo width, 0..127 (0: the track stays mono) */
+#define OP1_TAPE_WIDTH_SH 8
 typedef struct {
-    int16_t (*tr)[64];                  /* the four tracks, in place */
+    int16_t (*tr)[64];                  /* the four tracks, in place (a stereo track: its left channel) */
     const volatile int16_t *g;          /* their gains this block: L 0..3, R 4..7 (Q15; 0 and 0 = muted or silent) */
     const volatile uint16_t (*kw)[8];   /* op1_tape_words() */
     const int16_t *mod;                 /* the master LFO's offsets (OP1_BUS_NMOD) for following tracks, or 0 */
     uint8_t mask;                       /* the tracks to process: wanted, or still running */
     uint8_t outs;                       /* a pre-fader reader wants the tracks (USB track outs, FX2 aux, sidechain) */
     uint8_t stefan;                     /* 1: STEFAN's heads, 0: R246's machine */
+    /* op1-stereo cores only (op1_tape_stereo): */
+    int16_t (*tr_r)[64];                /* the four tracks' right channels, written by the insert for stereo tracks */
+    uint8_t *stereo;                    /* the insert sets bit t when track t is stereo this block */
 } op1_tape_blk;
 typedef uint8_t (*op1_tape_insert_fn)(const op1_tape_blk *b);   /* audio thread; returns tracks still running */
 int op1_tape_insert(op1_tape_insert_fn fn);             /* 0 ok (also fn = 0: none), -1 taken or no takeover. Boot */
 int op1_tape_insert_on(void);                           /* 1 while a tape insert is registered */
 volatile uint16_t (*op1_tape_words(void))[8];           /* the controls: [track][7 words + ON] */
 void op1_tape_changed(void);                            /* any thread: the words changed (the wanted mask is redone) */
+int op1_tape_stereo(void);                              /* 1: the block has tr_r and stereo, and the mix sums stereo tracks */
 #endif

@@ -226,11 +226,13 @@ int fr_tracks_needed(void) { return 0; }
 #define METER      host_tm_meter
 volatile uint8_t kn_tape_mask;                                   /* screens/usbtrack.c: the tape strips' tracks this block */
 void (*tm_host_strip)(int16_t (*tr)[64], const volatile int16_t *g);   /* stefan_test: the insert */
-static void kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan) { (void)stefan; if (tm_host_strip) tm_host_strip(tr, g); }
+int16_t tr_r[4][64];
+static uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan) { (void)stefan; if (tm_host_strip) tm_host_strip(tr, g); return 0; }
 #else
 extern int16_t tr_out[4][64]; extern volatile int16_t tr_peak[4]; extern volatile uint8_t sc_blk, tr_at, usb_tracks_live;
 extern int fr_tracks_needed(void);
-extern volatile uint8_t kn_tape_mask; void kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan);
+extern volatile uint8_t kn_tape_mask; uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, int stefan);
+extern int16_t tr_r[4][64];                                      /* screens/usbtrack.c: stereo tracks' right channels */
 #define METER      ((volatile int16_t *)0xFF802990)
 #endif
 static void tm_outs(int32_t f0, int32_t fade, int silent)
@@ -525,12 +527,12 @@ static void tm_block_body(void)
     if (split) {                                                 /* the insert on STEFAN's tracks, then their sum */
         int16_t g[8];
         for (int t = 0; t < 4; t++) { const int m = tm_tr[t].mute; g[t] = m ? 0 : GAIN_L(t); g[4 + t] = m ? 0 : GAIN_R(t); }
-        kn_tape_run(tm_v, g, 1);
+        const uint8_t st = kn_tape_run(tm_v, g, 1);              /* stereo tracks (op1_bus.h): R from tr_r */
         for (int t = 0; t < 4; t++) {
             if (!(split >> t & 1) || !(sp_gl[t] | sp_gr[t])) continue;
             const int32_t gl = sp_gl[t], gr = sp_gr[t], sh = sp_sh[t];
-            const int16_t *v = tm_v[t];
-            for (int i = 0; i < 64; i++) { accL[i] += v[i] * gl >> sh; accR[i] += v[i] * gr >> sh; }
+            const int16_t *v = tm_v[t], *vr = st >> t & 1 ? tr_r[t] : v;
+            for (int i = 0; i < 64; i++) { accL[i] += v[i] * gl >> sh; accR[i] += vr[i] * gr >> sh; }
         }
         split = 0;
     }

@@ -259,6 +259,7 @@ const kn_export kn_exports[] = {
     { "_op1_tape_insert_on",  (uint32_t)op1_tape_insert_on },
     { "_op1_tape_words",      (uint32_t)op1_tape_words },
     { "_op1_tape_changed",    (uint32_t)op1_tape_changed },
+    { "_op1_tape_stereo",     (uint32_t)op1_tape_stereo },    /* stereo tape tracks (op1-stereo): tr_r and stereo in the block */
     { "_op1_switch",          (uint32_t)op1_switch },
     { "_op1_switch_on",       (uint32_t)op1_switch_on },
     { "_kn_switch_count",     (uint32_t)kn_switch_count },    /* the settings page's switch rows (screens/settings.c) */
