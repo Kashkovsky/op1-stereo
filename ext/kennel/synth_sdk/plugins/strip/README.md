@@ -11,11 +11,11 @@ until someone switches the strip on; a saved row keeps its own ON / OFF.
 ## Using it
 
 On the mixer's EQ page (mixer, then T2) press Shift + T2: the page opens on the strip of the instrument that plays.
-Shift + T2 again shows the other strip, a third time the tape strips (below), a fourth time the MASTER strip, and a
-fifth time closes the page. Any T key (except on the tape strips) or mode key closes it too. On the synth or drum FX
+Shift + T2 again shows the other strip, a third time the tape strips (below), a fourth time the tape strips' WIDTH
+(below), a fifth time the MASTER strip, and a sixth time closes the page. Any T key (except on the tape strips) or mode key closes it too. On the synth or drum FX
 page (T3) Shift + T2 opens that instrument's strip; there any T key closes it and stays on the FX page (T3 would switch
 the FX), and the strip's knobs don't reach the FX. On the mixer's master FX page (mixer, T3) Shift + T2 opens the
-MASTER strip, the same way. Shift + T2 cycles through every stop (synth, drum, tape, master) from the one it opened
+MASTER strip, the same way. Shift + T2 cycles through every stop (synth, drum, tape, width, master) from the one it opened
 on, then closes.
 
 The MASTER strip ships in 3.4 (owner 2026-11-18) although it and an instrument strip in the same block go over the 6 %
@@ -67,6 +67,12 @@ onto the new law); a tape switch saves the old tape's row, loads the new one's a
 the strips afresh. With every tape strip OFF, or ON and flat with no LFO, R246's tape mix runs untouched; with one
 running, all four tracks play through kennel's own mix (a few LSB from R246's rounding). Details: kennel
 ARCHITECTURE.md "Tape strips".
+
+**WIDTH** (op1-stereo): the stop after TAPE makes the shown track stereo after its strip (`tw_dsp.h`, a complementary
+comb: L = x + w d, R = x - w d, d the track 1..40 ms ago, so L + R stays the dry track). Blue: WIDTH 0..100 % (0 is mono),
+green: TIME 1.0..39.6 ms (20.6 ms by default), Shift + green: the same ON as the TAPE stop (and its cap of two). Pushes:
+blue back to 0 %, green back to 20.6 ms. T1..T4 pick the track as on the TAPE stop. Saved in the tape's row ("4:" while
+any track has a WIDTH or TIME, else "3:"). How to test it on the unit: `docs/stereo/stereo-fx.md` at the repository root.
 
 ## How it works
 

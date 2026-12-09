@@ -12,6 +12,9 @@
  * core (op1_tape_words) and are saved per tape ("strip.tp1".."tp4": "3:" + per track seven words + 0..3 for ON 1 and
  * FOLLOW 2); a tape switch saves the old tape's row and loads the new one's, and the states start afresh. At most
  * TS_MAX (2) ON at once: a third ON is refused with a message.
+ * The WIDTH stop (op1-stereo, after TAPE in the Shift + T2 cycle) sets the tape strip's stereo stage (tw_dsp.h) on the
+ * same track: blue WIDTH, green TIME, Shift + green ON / OFF (the same ON as the TAPE stop). WIDTH and TIME live in
+ * word 7 (op1_bus.h OP1_TAPE_WIDTH / OP1_TAPE_TIME); rows with a WIDTH are saved as "4:" (word 7 in hex), else as "3:".
  *
  * Opened from the mixer (owner 2026-11-12): on the mixer's EQ page (T2), Shift + T2. It opens on the instrument that
  * plays; Shift + T2 again shows the other strip, then the TAPE stop (the tape strips, on R246's selected track: T1..T4
@@ -78,6 +81,8 @@ extern int host_sel_track;
 #define KEY_T2 0x07
 #define KEY_T4 0x09
 #define TAPE_STOP 3                                          /* page_bus: the tape strips (T1..T4 pick the track); 2 MASTER */
+#define WIDTH_STOP 4                                         /* page_bus: the tape strips' stereo stage, same track */
+#define TAPE_PAGE(b) ((b) >= TAPE_STOP)                      /* the page edits the shown track's words in the core */
 #define KEY_PUSH0 0x3B                                       /* encoder pushes 0x3B..0x3E: blue, green, white, red */
 
 /* ---- state: knob words per bus (KeyHandler writes, audio reads), the DSP's own per bus (audio) ---- */
@@ -107,7 +112,7 @@ static void wake(void)
         uwake[b] = w;
     }
 }
-#define NSTOP (3 + STRIP_MASTER)                       /* the Shift + T2 stops: synth, drum, tape, master */
+#define NSTOP (4 + STRIP_MASTER)                       /* the Shift + T2 stops: synth, drum, tape, width, master */
 static uint8_t page_order[NSTOP];                     /* the Shift + T2 cycle from where it opened */
 static volatile uint8_t page_from;                    /* where the page was opened: 0 the mixer's EQ page, 1 synth FX, 2 drum FX,
                                                        * 3 the mixer's master FX page */
@@ -158,7 +163,7 @@ static uint8_t strip_tape(const op1_tape_blk *b)
 {
     if (treset) {                                            /* another tape's rows: start every track afresh */
         treset = 0;
-        for (int t = 0; t < OP1_TAPE_NTRK; t++) cs_reset(&strip_tape_bank.st[t]);
+        for (int t = 0; t < OP1_TAPE_NTRK; t++) { cs_reset(&strip_tape_bank.st[t]); tw_reset(&strip_tape_bank.tw[t]); }
     }
     return ts_block(&strip_tape_bank, b);
 }
@@ -169,21 +174,22 @@ static void tape_boot(void)
 {
     tcur = (int8_t)(op1_tape_current() & 3);
     tape_load(tcur);
-    for (int t = 0; t < OP1_TAPE_NTRK; t++) cs_reset(&strip_tape_bank.st[t]);
+    for (int t = 0; t < OP1_TAPE_NTRK; t++) { cs_reset(&strip_tape_bank.st[t]); tw_reset(&strip_tape_bank.tw[t]); }
+    strip_tape_bank.stereo = (uint8_t)op1_tape_stereo();
     op1_tape_changed();
     if (op1_tape_insert(strip_tape)) op1_toast("strip: tape taken");
 }
 
 /* ---- controls (KeyHandler thread) ---- */
 static volatile uint32_t changed_at;                         /* CYCLES of the last change (the save waits 2 s after it) */
-static void touched(void) { changed_at = op1_cycles(); if (page_bus == TAPE_STOP) { tdirty = 1; op1_tape_changed(); } else dirty = 1; }
+static void touched(void) { changed_at = op1_cycles(); if (TAPE_PAGE(page_bus)) { tdirty = 1; op1_tape_changed(); } else dirty = 1; }
 /* the words the page edits: a bus strip's, or the shown tape track's in the core */
-static volatile uint16_t *page_words(void) { return page_bus == TAPE_STOP ? op1_tape_words()[page_trk] : kw[page_bus]; }
-static int page_on(void) { return page_bus == TAPE_STOP ? op1_tape_words()[page_trk][7] & OP1_TAPE_ON : kon[page_bus]; }
+static volatile uint16_t *page_words(void) { return TAPE_PAGE(page_bus) ? op1_tape_words()[page_trk] : kw[page_bus]; }
+static int page_on(void) { return TAPE_PAGE(page_bus) ? op1_tape_words()[page_trk][7] & OP1_TAPE_ON : kon[page_bus]; }
 /* ON / OFF; a tape track is refused ON while TS_MAX others are ON (D7: the cap, with a message) */
 static void set_on(int on)
 {
-    if (page_bus != TAPE_STOP) { if (on != kon[page_bus]) { kon[page_bus] = (uint8_t)on; touched(); } return; }
+    if (!TAPE_PAGE(page_bus)) { if (on != kon[page_bus]) { kon[page_bus] = (uint8_t)on; touched(); } return; }
     volatile uint16_t (*w)[8] = op1_tape_words();
     if (!on == !(w[page_trk][7] & OP1_TAPE_ON)) return;
     if (on) {
@@ -219,6 +225,24 @@ static void step_word(volatile uint16_t *W, int c, int n)
     v = cs_clampw(v);
     if (v != W[c]) { W[c] = (uint16_t)v; touched(); }
 }
+/* the WIDTH stop's controls in word 7: c 0 WIDTH (0..127, 2 a step), 1 TIME (the knob position 0..63, stored with its top
+ * bit flipped: tw_dsp.h tw_pos) */
+static void step_w7(volatile uint16_t *W, int c, int n)
+{
+    const uint16_t w7 = W[7];
+    int32_t v;
+    uint16_t x;
+    if (!c) {
+        v = ((w7 & OP1_TAPE_WIDTH) >> OP1_TAPE_WIDTH_SH) + 2 * n;
+        v = v < 0 ? 0 : v > 127 ? 127 : v;
+        x = (uint16_t)((w7 & ~OP1_TAPE_WIDTH) | v << OP1_TAPE_WIDTH_SH);
+    } else {
+        v = tw_pos(w7) + n;
+        v = v < 0 ? 0 : v > 63 ? 63 : v;
+        x = (uint16_t)((w7 & ~OP1_TAPE_TIME) | (v ^ 32) << OP1_TAPE_TIME_SH);
+    }
+    if (x != w7) { W[7] = x; touched(); }
+}
 static void page_close(void) { page_open = 0; wake(); op1_screen_redraw(); }
 /* the page belongs where it was opened: the mixer's EQ page, or that instrument's FX page (T3) */
 static int page_here(int mode, int screen)
@@ -240,8 +264,8 @@ static int strip_input_page(const op1_input *in)
         else if (in->mode == 0 && SYNTH_PAGE() == FX_PAGE) { page_from = 1; page_bus = 0; }
         else if (in->mode == 1 && DRUM_PAGE() == FX_PAGE) { page_from = 2; page_bus = 1; }
         else return 0;
-        /* the cycle: the strip it opened on, then the others in order (synth, drum, tape, master), then closed */
-        static const uint8_t stops[4] = { 0, 1, TAPE_STOP, 2 };
+        /* the cycle: the strip it opened on, then the others in order (synth, drum, tape, width, master), then closed */
+        static const uint8_t stops[5] = { 0, 1, TAPE_STOP, WIDTH_STOP, 2 };
         page_order[0] = page_bus;
         for (int i = 0, n = 1; i < NSTOP; i++) if (stops[i] != page_bus) page_order[n++] = stops[i];
         page_open = 1; page_step = 0;
@@ -255,6 +279,11 @@ static int strip_input_page(const op1_input *in)
     if (in->type == OP1_IN_KNOB) {
         const int n = detents(in->code & 3, in->delta);
         if (!n) return 1;
+        if (b == WIDTH_STOP) {                               /* blue WIDTH, green TIME, Shift + green ON / OFF */
+            if (in->shift && (in->code & 3) == 1) set_on(n > 0);
+            else if ((in->code & 3) < 2) step_w7(W, in->code & 3, n);
+            return 1;
+        }
         static const uint8_t plain[4] = { CS_HPF, CS_LPF, CS_FREQ, CS_GAIN }, shifted[4] = { CS_LEVEL, 0xFF, CS_Q, CS_DRIVE };
         const int c = in->shift ? shifted[in->code & 3] : plain[in->code & 3];
         if (c == 0xFF) set_on(n > 0);
@@ -265,7 +294,11 @@ static int strip_input_page(const op1_input *in)
     if (in->code >= KEY_PUSH0 && in->code < KEY_PUSH0 + 4) {  /* pushes: back to flat (Shift + green: pre / post FX) */
         if (in->pressed) {
             const int k = in->code - KEY_PUSH0;
-            if (in->shift && k == 1) {                    /* a bus strip: PRE / POST FX; a tape track: follow the master LFO */
+            if (b == WIDTH_STOP) {                           /* blue: WIDTH 0 (mono), green: TIME 20.6 ms */
+                const uint16_t x = (uint16_t)(W[7] & ~(k == 0 ? OP1_TAPE_WIDTH : k == 1 ? OP1_TAPE_TIME : 0));
+                if (x != W[7]) { W[7] = x; touched(); }
+                acc[k] = 0;
+            } else if (in->shift && k == 1) {                    /* a bus strip: PRE / POST FX; a tape track: follow the master LFO */
                 if (b == TAPE_STOP) W[7] = (uint16_t)(W[7] ^ OP1_TAPE_FOLLOW);
                 else kpost[b] = (uint8_t)!kpost[b];
                 touched();
@@ -291,7 +324,7 @@ static int strip_input_page(const op1_input *in)
         return 1;
     }
     if (in->pressed && in->code >= KEY_T1 && in->code <= KEY_T4) {
-        if (page_bus == TAPE_STOP) {                         /* the tape stop: T1..T4 pick the track */
+        if (TAPE_PAGE(page_bus)) {                           /* the tape and width stops: T1..T4 pick the track */
             page_trk = (uint8_t)(in->code - KEY_T1);
             for (int k = 0; k < 4; k++) acc[k] = 0;
             taken[in->code] = 1;
@@ -360,29 +393,36 @@ static void save(int b)
     op1_setting_set_str("strip", bus_key[b], t);
 }
 /* tape rows "strip.tp1".."tp4": "3:" + per track seven words (4 hex digits) + word 7 (0..3: ON 1, FOLLOW 2); 3.3's
- * "2:" rows read the same with their DRIVE words moved onto 3.4's law (drive_v1) */
+ * "2:" rows read the same with their DRIVE words moved onto 3.4's law (drive_v1). "4:" (op1-stereo, only while a track
+ * has a WIDTH, so other rows stay readable by 3.4; a TIME without one is dropped): word 7 as 4 hex digits (ON, FOLLOW,
+ * TIME, WIDTH) */
 #define TROW (2 + OP1_TAPE_NTRK * (4 * CS_NP + 1))
+#define TROW4 (2 + OP1_TAPE_NTRK * (4 * CS_NP + 4))
+#define W7_SAVED (OP1_TAPE_ON | OP1_TAPE_FOLLOW | OP1_TAPE_TIME | OP1_TAPE_WIDTH)
 static const char *const tape_key[4] = { "tp1", "tp2", "tp3", "tp4" };
 static void tape_load(int tape)
 {
-    char t[TROW + 2];
+    char t[TROW4 + 2];
     volatile uint16_t (*W)[8] = op1_tape_words();
     uint16_t w[OP1_TAPE_NTRK][8];
     for (int k = 0; k < OP1_TAPE_NTRK; k++) { for (int c = 0; c < CS_NP; c++) w[k][c] = cs_defaults[c]; w[k][7] = 0; }
-    if (op1_setting_get_str("strip", tape_key[tape & 3], t, sizeof t) == TROW && (t[0] == '2' || t[0] == '3') && t[1] == ':') {
+    const int n = op1_setting_get_str("strip", tape_key[tape & 3], t, sizeof t), v4 = n == TROW4 && t[0] == '4';
+    if ((v4 || (n == TROW && (t[0] == '2' || t[0] == '3'))) && t[1] == ':') {
         uint16_t r[OP1_TAPE_NTRK][8];
         int ok = 1;
         for (int k = 0; k < OP1_TAPE_NTRK && ok; k++) {
-            const char *q = t + 2 + k * (4 * CS_NP + 1);
-            for (int c = 0; c < CS_NP && ok; c++) {
+            const char *q = t + 2 + k * (4 * CS_NP + (v4 ? 4 : 1));
+            for (int c = 0; c < CS_NP + v4 && ok; c++) {
                 int32_t v = 0;
                 for (int d = 0; d < 4; d++) { const int h = hexv(q[4 * c + d]); if (h < 0) ok = 0; v = v << 4 | (h & 15); }
-                if (v > 32767) ok = 0;
+                if (v > 32767 || (c == 7 && (v & ~W7_SAVED))) ok = 0;
                 r[k][c] = (uint16_t)v;
             }
-            const int f = q[4 * CS_NP] - '0';
-            if (f < 0 || f > 3) ok = 0;
-            r[k][7] = (uint16_t)f;
+            if (!v4) {
+                const int f = q[4 * CS_NP] - '0';
+                if (f < 0 || f > 3) ok = 0;
+                r[k][7] = (uint16_t)f;
+            }
         }
         if (ok && t[0] == '2') for (int k = 0; k < OP1_TAPE_NTRK; k++) r[k][CS_DRIVE] = drive_v1(r[k][CS_DRIVE]);
         if (ok) for (int k = 0; k < OP1_TAPE_NTRK; k++) for (int c = 0; c < 8; c++) w[k][c] = r[k][c];
@@ -392,12 +432,17 @@ static void tape_load(int tape)
 static void tape_save(int tape)
 {
     static const char hx[] = "0123456789abcdef";
-    char t[TROW + 1], *q = t;
+    char t[TROW4 + 1], *q = t;
     volatile uint16_t (*W)[8] = op1_tape_words();
-    *q++ = '3'; *q++ = ':';
+    int v4 = 0;
+    for (int k = 0; k < OP1_TAPE_NTRK; k++) v4 |= (W[k][7] & OP1_TAPE_WIDTH) != 0;   /* a TIME alone is not heard */
+    *q++ = v4 ? '4' : '3'; *q++ = ':';
     for (int k = 0; k < OP1_TAPE_NTRK; k++) {
-        for (int c = 0; c < CS_NP; c++) for (int d = 0; d < 4; d++) *q++ = hx[(W[k][c] >> (12 - 4 * d)) & 15];
-        *q++ = (char)('0' + (W[k][7] & 3));
+        for (int c = 0; c < CS_NP + v4; c++) {
+            const uint16_t v = c == 7 ? (uint16_t)(W[k][7] & W7_SAVED) : W[k][c];
+            for (int d = 0; d < 4; d++) *q++ = hx[(v >> (12 - 4 * d)) & 15];
+        }
+        if (!v4) *q++ = (char)('0' + (W[k][7] & 3));
     }
     *q = 0;
     op1_setting_set_str("strip", tape_key[tape & 3], t);
@@ -412,7 +457,7 @@ static void strip_event(int id, int32_t arg)
             tape_load(to);
             treset = 1;
             op1_tape_changed();
-            if (page_open && page_bus == TAPE_STOP) op1_screen_redraw();
+            if (page_open && TAPE_PAGE(page_bus)) op1_screen_redraw();
         }
     } else if (id == OP1_EV_BOOT_DONE) {
         for (int b = 0; b < NB; b++) load(b);
@@ -574,6 +619,39 @@ static void cover(void *r, int x0, int x1, int y0, int y1)
         if (y == y1 - 12) break;
     }
 }
+/* a line of any length as pieces of at most 16 px (Q10) */
+static void lseg(void *r, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, const uint8_t *c)
+{
+    const int32_t n = ((x1 > x0 ? x1 - x0 : x0 - x1) + (y1 > y0 ? y1 - y0 : y0 - y1)) / OP1_Q10(16) + 1;
+    for (int32_t k = 0; k < n; k++)
+        seg(r, x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, x0 + (x1 - x0) * (k + 1) / n, y0 + (y1 - y0) * (k + 1) / n, w, c);
+}
+/* the WIDTH stop: the stereo field as a V from the bottom (L arm left, R arm right, opening with WIDTH) over the dim
+ * mono axis, the values below (blue WIDTH, green TIME; Shift: green ON) */
+static void width_page(void *r, uint16_t w7, int on, int sh)
+{
+    const int32_t v = (w7 & OP1_TAPE_WIDTH) >> OP1_TAPE_WIDTH_SH, sp = v * 114 / 127, cx = 153;
+    const uint8_t *arm = on ? c_blue : c_dim;
+    lseg(r, OP1_Q10(cx), OP1_Q10(30), OP1_Q10(cx), OP1_Q10(100), 0x260, c_dim);
+    lseg(r, OP1_Q10(cx), OP1_Q10(100), OP1_Q10(cx - sp), OP1_Q10(30), 0x600, arm);
+    lseg(r, OP1_Q10(cx), OP1_Q10(100), OP1_Q10(cx + sp), OP1_Q10(30), 0x600, arm);
+    txt(r, cx - sp - 9, 22, SC_LBL, "L", arm);
+    txt(r, cx + sp + 5, 22, SC_LBL, "R", arm);
+    if (!on) txt(r, 160 - twid("OFF", 3072) / 2, 28, 3072, "OFF", c_green);   /* Shift + green switches it */
+    char t[24], *q;
+    for (int i = 0; i < 2; i++) {
+        q = t;
+        if (sh && i == 1) cat(q, on ? "ON" : "OFF");
+        else if (!i) cat(num(q, (uint32_t)(v * 100 + 63) / 127), "%");
+        else {
+            const uint32_t ms10 = (uint32_t)(tw_delay(tw_pos(w7)) * 100 + 220) / 441;   /* tenths of a ms */
+            q = num(q, ms10 / 10); *q++ = '.'; cat(num(q, ms10 % 10), " MS");
+        }
+        const uint8_t *c = on || (sh && i == 1) ? (i ? c_green : c_blue) : c_dim;
+        txt(r, 8 + 80 * i, 112, SC_LBL, sh && i == 1 ? "ON" : i ? "TIME" : "WIDTH", c);
+        txt(r, 8 + 80 * i, 122, SC_VAL, t, c);
+    }
+}
 static void strip_overlay(void *r, int32_t screen)
 {
     if (!page_open || !page_here(CUR_MODE(), screen)) return;
@@ -584,9 +662,9 @@ static void strip_overlay(void *r, int32_t screen)
         cover(r, 200, 310, 9, 36);
         cover(r, 200, 310, 105, 132);
     } else cover(r, 0, 320, 0, 160);                          /* an FX page draws anywhere: all of it (240 lines) */
-    const int b = page_bus, on = page_on(), sh = SHIFT_HELD(), tp = b == TAPE_STOP;
+    const int b = page_bus, on = page_on(), sh = SHIFT_HELD(), tp = TAPE_PAGE(b);
     const volatile uint16_t *W = page_words();
-    const int fol = tp && (W[7] & OP1_TAPE_FOLLOW);
+    const int fol = b == TAPE_STOP && (W[7] & OP1_TAPE_FOLLOW);
     const volatile int16_t *mod = tp ? (fol ? strip_tape_bank.lmod : 0) : lastmod[b];
     uint16_t p[CS_NP], w[CS_NP];
     int moved = 0;
@@ -640,6 +718,7 @@ static void strip_overlay(void *r, int32_t screen)
                 seg(r, OP1_Q10(x + 9), OP1_Q10(3), OP1_Q10(x + 9), OP1_Q10(15), 0x200, c);
             }
         }
+        if (b == WIDTH_STOP) { txt(r, 122, 6, SC_LBL, "WIDTH", on ? c_grey : c_dim); width_page(r, W[7], on, sh); return; }
         if (fol || sh) txt(r, 122, 6, SC_LBL, "LFO", fol ? c_green : c_dim);   /* Shift + green push */
     }
     /* the drive inset: no-drive diagonal, then the transfer curve (pre-gain, knee, compensation) */
