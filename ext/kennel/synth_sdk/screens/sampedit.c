@@ -380,16 +380,11 @@ static const int16_t *clip_get(int32_t *n) { *n = host_clip_kind == 1 ? host_cli
 #define CLIP_READY()     (*(volatile int32_t *)0x01AA7330 == *(volatile int32_t *)0x01AA7334)   /* queue idle */
 #define CLIP_BUF()       ((int16_t *)0x02040010)                  /* audio_clipboard 0x0191C9FC */
 #define CLIP_MAX         0x3C8FE7
-static void clip_set(int32_t n)
+int op1_clipboard_write(int chmask, int32_t len);                /* kennel/kn_tapesvc.c */
+static void clip_set(int32_t n)                                  /* the header, as a lift of track 1 leaves it, by its
+                                                                  * one writer: it also forgets a linked pair's lift */
 {
-    int32_t *tab = (int32_t *)0x02040000;
-    tab[0] = 0x02040010; tab[1] = tab[2] = tab[3] = 0;
-    *(volatile int32_t *)0x01AA7100 = 0;                         /* source channel */
-    *(volatile int32_t *)0x01AA7104 = n;                         /* length */
-    *(volatile int32_t *)0x01AA7108 = 1;                         /* tape audio */
-    *(volatile int32_t *)0x01AA710C = 0;                         /* single track (-1: all four, mixed) */
-    *(volatile int32_t *)0x01AA7110 = n;
-    *(volatile int32_t *)0x01AA7114 = 1;
+    op1_clipboard_write(1, n);                                   /* se_copy checked what it checks: queue idle, n */
 }
 static const int16_t *clip_get(int32_t *n)                       /* tape audio only (kind 1, one channel) */
 {
