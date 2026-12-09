@@ -31,6 +31,11 @@ The firmware build is hundekraft's own: read `README.md` and `PLUGIN_GUIDE.md`. 
 unmodified R246 (`op1_246.op1`) and a Blackfin toolchain (GCC 13.3.0 and binutils); the op1-patterns (arranger)
 repository builds that toolchain with `make toolchain`.
 
+Build with `/usr/bin/python3 build.py ...` (macOS system Python). Its SQLite zeroes freed page space, so unmodified
+3.3.2 builds to `d1ef4bdf1795cdc0...`. The published hash `e6592cd5...` differs only in `content/op1_factory.db`:
+the SQLite version stamp in its header (bytes 96..99, the publisher's 3.51.0). Executable code and every plugin are
+byte-identical. Homebrew or uv Python gives other hashes because their SQLite leaves stale bytes in freed pages.
+
 ## Rules
 
 - Never commit R246, a built firmware, LDR or `.op1` files, extracted firmware data or toolchain binaries.
