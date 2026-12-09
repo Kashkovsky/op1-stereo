@@ -5,6 +5,7 @@
  * theirs): hold T1 and press T2 (either order) to link or unlink tracks 1 + 2, T3 with T4 for 3 + 4. While a pair is
  * linked, its even key acts as its odd key (select, Shift + T mute), so the pair is selected and muted as one track.
  * STEFAN's screen keeps its own track keys: there the chord still links, and T2 / T4 select their own track.
+ * Lift on a linked pair whose clip at the playhead is over 45 s is refused with a toast (a pair lift holds 45 s a side).
  * Saved per tape in the core settings (op1.db, "pairs.link1" .. "pairs.link4", bits as kn_pair_link), read at boot and
  * after each tape switch. No row: 0, every track mono as in stock.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
@@ -17,6 +18,9 @@ void op1_toast(const char *text);
 
 #define KEY_T1 0x06
 #define KEY_T4 0x09
+#define KEY_LIFT 0x0A
+#define PAIR_HALF 0x1E47F4                                          /* samples: a pair lift's room (kennel/kn_tape.c) */
+int32_t kn_clip_len_at(int track, int32_t pos);                    /* kennel/kn_clips.c */
 #ifdef OP1_HOST
 void host_dispatch_key(int code, int pressed);
 extern uint8_t host_shift;
@@ -28,6 +32,7 @@ extern uint8_t host_shift;
 #endif
 
 volatile uint8_t kn_pair_link;
+int op1_tape_partner(int track) { return kn_pair_partner(kn_pair_link, track); }
 
 static char key_of[] = "link1";
 static const char *link_key(void) { key_of[4] = (char)('1' + (op1_tape_current() & 3)); return key_of; }
@@ -44,8 +49,18 @@ static uint8_t held, taken, redir;
 static const char *const msg[2][2] = { { "tracks 1+2 unlinked", "tracks 1+2 linked: stereo" },
                                        { "tracks 3+4 unlinked", "tracks 3+4 linked: stereo" } };
 
+static uint8_t lift_taken;
 int kn_pair_key(int code, int pressed, int tape_screen)
 {
+    if (code == KEY_LIFT) {
+        if (!pressed) { const int t = lift_taken; lift_taken = 0; return t; }
+        const int sel = op1_tape_track();
+        if (!tape_screen || SHIFT || kn_pair_partner(kn_pair_link, sel) < 0 ||
+            kn_clip_len_at(sel, op1_tape_pos_get()) <= PAIR_HALF) return 0;
+        op1_toast("linked lift: 45 s at most");
+        lift_taken = 1;
+        return 1;
+    }
     if (code < KEY_T1 || code > KEY_T4) return 0;
     const int k = code - KEY_T1, mate = k ^ 1, p = k >> 1;
     const uint8_t bit = (uint8_t)(1 << k);

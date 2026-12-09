@@ -128,6 +128,11 @@ int op1_tape_pos_set(int32_t samples);                       /* R246's locate (i
  * op1_tape_loop_get / _set its own loop; the tape `draw` hooks also run over STEFAN's screen, where only popups belong
  * (R246's zoom and cursor don't apply there). */
 int op1_tape_stefan(void);
+/* Linked track pairs (op1-stereo cores; a file that calls it is refused by older cores): tracks 1 + 2 and 3 + 4 can be
+ * linked into one stereo track (odd track left, even track right). Returns track's partner while its pair is linked,
+ * else -1. An edit on one track of a pair belongs on both, with the same range. While the clipboard holds a pair
+ * lift, op1_clipboard_slot(t) gives each track of the pair its own side. */
+int op1_tape_partner(int track);
 #ifdef KN_CORE_TAPE_ALT
 typedef struct {                                             /* core only (kennel/kn_tapesvc.c, screens/tfscreen.c) */
     int32_t (*pos_get)(void);

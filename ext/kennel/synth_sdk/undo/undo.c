@@ -86,6 +86,7 @@ typedef struct {
     char dir[32];                                   /* this tape's history folder: DIR, or DIR/t1..t3 */
     volatile uint8_t popup, popup_kind;             /* frames left to show the popup (Gfx); what it says (POP_*) */
     uint8_t shift_held, ej, ej_kind, ej_limit;      /* an edit job: 1 peak scan, 2 write; OP_*; limiter on */
+    uint8_t ej_pair;                                /* the job is on a linked pair (op1_tape_partner) */
     uint8_t ej_mask, ej_src, ej_t, ej_move;         /* target tracks; paste: the clipboard track for a single one;
                                                      * the track at hand; after: 1 move the loop, 2 the playhead */
     int32_t ej_in, ej_out, ej_c, ej_peak;           /* the target range, the chunk at hand, the sum's peak */
@@ -498,8 +499,11 @@ static void clips_with_range(int t, int32_t in, int32_t out)   /* the track's cl
     if (op1_tape_clips_set(t, H->tmp, n) < 0) H->overrun = 1;   /* not kept whole: the step is dropped, said so */
 }
 
-static int32_t clip_sum(int32_t k)                  /* merge: the lifted tracks summed at clipboard sample k */
+static int32_t clip_sum(int32_t k, int t)           /* merge: the lifted tracks summed at clipboard sample k; a pair
+                                                     * lift: track t's own side when t is of that pair */
 {
+    const int16_t *own = H->ej_pair ? op1_clipboard_slot(t) : 0;
+    if (own) return own[k];
     int32_t v = 0;
     for (int ch = 0; ch < 4; ch++) { const int16_t *c = op1_clipboard_slot(ch); if (c && (H->ej_src >> ch & 1)) v += c[k]; }
     return v;
@@ -507,6 +511,9 @@ static int32_t clip_sum(int32_t k)                  /* merge: the lifted tracks 
 
 static void ej_open(int kind, int mask, int32_t in, int32_t out, int track)
 {
+    const int p = mask == 0xF ? -1 : op1_tape_partner(track);   /* a linked pair: the same edit on both tracks */
+    H->ej_pair = (uint8_t)(p >= 0);
+    if (p >= 0) mask |= 1 << p;
     open_step(kind, mask == 0xF ? OP1_TAPE_ALL : track);
     H->step_tracks = (uint8_t)mask;
     H->ej_kind = (uint8_t)kind; H->ej_mask = (uint8_t)mask; H->ej_in = in; H->ej_out = out;
@@ -545,7 +552,9 @@ static void merge_start(void)                       /* Shift + drop */
     if (at + len > TAPE_END) { op1_toast("no room left on the tape"); return; }
     ej_open(OP_MERGE, 1 << t, at, at + len, t);
     H->ej_src = (uint8_t)mask;
-    for (int32_t k = 0; k < len; k++) { int32_t v = clip_sum(k); if (v < 0) v = -v; if (v > H->ej_peak) H->ej_peak = v; }
+    for (int k2 = 0; k2 < 4; k2++)
+        if (H->ej_mask >> k2 & 1)
+            for (int32_t k = 0; k < len; k++) { int32_t v = clip_sum(k, k2); if (v < 0) v = -v; if (v > H->ej_peak) H->ej_peak = v; }
     H->ej_limit = (uint8_t)(H->ej_peak > 32767);
     if (op1_tape_transport() == 0) H->ej_move = 2;  /* stopped: the playhead goes to the end, as after a drop */
 }
@@ -616,12 +625,13 @@ static void ej_step(void)
     int kept = fresh ? put_record(t, c, slot_p(t)) : 0;
     int16_t *dst = (int16_t *)slot_p(SPARE);
     const int16_t *old = (const int16_t *)slot_p(t);
-    const int16_t *clip = H->ej_kind == OP_PASTE ? op1_clipboard_slot(H->ej_mask == 0xF ? t : H->ej_src) : 0;
+    const int16_t *clip = H->ej_kind != OP_PASTE ? 0 : H->ej_mask == 0xF ? op1_clipboard_slot(t)
+                        : H->ej_pair && op1_clipboard_slot(t) ? op1_clipboard_slot(t) : op1_clipboard_slot(H->ej_src);
     for (int i = 0; i < UNDO_CHUNK_SAMPLES; i++) {
         if (i < i0 || i >= i1) { dst[i] = old[i]; continue; }
         int32_t k = c0 + i - H->ej_in, v;
         if (H->ej_kind == OP_BOUNCE) v = (int32_t)s0[i] + s1[i] + s2[i] + s3[i];
-        else if (H->ej_kind == OP_MERGE) v = clip_sum(k);
+        else if (H->ej_kind == OP_MERGE) v = clip_sum(k, t);
         else v = clip ? clip[k] : 0;
         dst[i] = (int16_t)(H->ej_limit ? soft(v) : v);
     }

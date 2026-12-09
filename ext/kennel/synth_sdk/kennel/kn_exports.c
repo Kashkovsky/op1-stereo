@@ -232,6 +232,7 @@ const kn_export kn_exports[] = {
     { "_op1_tape_pos_set",       (uint32_t)op1_tape_pos_set },
     { "_op1_tape_transport",     (uint32_t)op1_tape_transport },
     { "_op1_tape_stefan",        (uint32_t)op1_tape_stefan },
+    { "_op1_tape_partner",       (uint32_t)op1_tape_partner },
     { "_op1_clipboard_info",     (uint32_t)op1_clipboard_info },
     { "_op1_clipboard_read",     (uint32_t)op1_clipboard_read },
     { "_op1_clipboard_write",    (uint32_t)op1_clipboard_write },
