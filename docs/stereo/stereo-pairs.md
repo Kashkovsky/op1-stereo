@@ -13,13 +13,15 @@ mono and goes into the odd track. The section "Why recording stays mono" explain
 
 | Action | Where | Keys |
 |---|---|---|
-| Link or unlink tracks 1 + 2 | tape screen | hold **T1**, press **T2** (or hold T2, press T1) |
-| Link or unlink tracks 3 + 4 | tape screen | hold **T3**, press **T4** (or the reverse) |
+| Link or unlink tracks 1 + 2 | tape screen | hold **T1** for 400 ms, then press **T2** (or hold T2, press T1) |
+| Link or unlink tracks 3 + 4 | tape screen | hold **T3** for 400 ms, then press **T4** (or the reverse) |
 | Select the pair | tape screen | **T1** or **T2** (T2 acts as T1 while 1 + 2 are linked) |
 | Mute the pair | tape screen | **Shift + T1** or **Shift + T2** |
 | Level and pan of the pair | mixer | track 1's volume and pan (track 3's for 3 + 4) |
 
 - A toast confirms each change: `tracks 1+2 linked: stereo` or `tracks 1+2 unlinked`.
+- The first key of the chord must be held 400 ms before the second. A quicker overlap of two track keys goes to R246
+  as in stock, so two keys pressed together by accident never link or unlink a pair.
 - A white bracket at the left edge of the tape screen joins the two lanes of each linked pair.
 - The link is saved per tape (`pairs.link1` .. `pairs.link4` in the core settings) and comes back after a tape switch
   and a power cycle. With no saved row, nothing is linked, which is stock behaviour.
@@ -53,20 +55,32 @@ together.
 | Edit | On the other track |
 |---|---|
 | Lift | R246's own lift of the same range, into the second half of the clipboard buffer. Its clips are cut to the range: a clip inside goes, and a clip across an end keeps its outside part when that part is at least R246's minimum clip length (0xDC8 samples). |
-| Drop | A clip row as R246 built the dropped one, and the pair lift's other side written over the same range. A mono clip from an unlinked track is written to both tracks, so it plays in the centre. |
-| Split, join (scissors, Shift + scissors) | R246's own call at the same position. |
+| Drop | A clip row as R246 built the dropped one, and the pair lift's other side written over the same range. A lift of a track that is not linked is written to both tracks, so it plays in the centre. One side of a linked pair (see the 45 s limit) is written to the selected track only. |
+| Split, join (scissors, Shift + scissors) | R246's own call at the same position. Both tracks' before events come ahead of either after event, so the edit is one undo step. |
 | Lift all, drop all, erase | Already on all four tracks. Nothing more. |
-| Tape undo's paste (tape + drop), merge (Shift + drop), bounce | Both tracks of the pair. Each track pastes or merges its own side of a pair lift. |
+| Tape undo's paste (tape + drop), merge (Shift + drop) | The drop's rule. A pair lift gives each track the side of its parity, left on the odd track, onto either pair. A lift of all four merged onto a pair puts the sum of the four on both tracks. |
+| Tape undo's bounce (tape + Shift + drop) | The sum of the four tracks, as they were before the bounce, on both tracks. The pair plays it in the centre. |
 | Reverse, varispeed, tape tricks | R246 has no reverse edit: direction and speed are the transport's, the same for every track. |
 
-- A pair lift holds 45 s a side (half of the 90 s clipboard, as a lift of all four holds 22.5 s a track). The lift
-  key refuses a longer clip on a linked pair with `linked lift: 45 s at most`. If a longer lift still reaches the
-  clipboard, only the selected track is lifted and the toast says `linked lift over 45 s: one side only`.
+- A pair lift holds less than 45 s a side: half of the 90 s clipboard, and R246's lift takes one sample more than the
+  clip. The lift key refuses a clip of 45 s or more on a linked pair.
+- R246's clip slide queues its own lift and drop, so the lift key never sees the slide. A slide of 45 s or more on a
+  linked pair lifts the selected track only. Its drop writes that track only, and the other track stays as it is.
 - A pair lift dropped on the other side of the pair (STEFAN can select the even track) swaps its halves first, so the
   left side always lands on the odd track.
-- Tape safety: the other track's file is written only by R246's lift (zeros over the range, as a stock lift of that
-  range writes) and by `op1_tape_restore` over the dropped range (the samples a stock drop of that side writes). Clip
-  rows go through R246's own pool calls. `pairs_edit_test.c` checks that no sample outside the edit's ranges changes.
+- Tape safety: the other track's file is written only by R246's lift (zeros over the range and the sample at its end,
+  as a stock lift of that range writes) and by `op1_tape_restore` over the dropped range (the samples a stock drop of
+  that side writes). Undo's bounce, paste and merge write each track over the edit's range only. Clip rows go through
+  R246's own pool calls. `pairs_edit_test.c` and `pairs_undo_test.c` check that no sample outside the edit's ranges
+  changes.
+
+### Toasts on a linked pair
+
+| Toast | When | Result |
+|---|---|---|
+| `linked lift: 45 s at most` | The lift key, on a clip of 45 s or more | Nothing is lifted. |
+| `linked lift over 45 s: one side only` | A lift of 45 s or more reaches the clipboard (R246's clip slide) | The selected track is lifted and dropped. The other track stays as it is. |
+| `linked drop failed on track 2` (or the track concerned) | R246's pool has no row for the other track's clip, or the file write of its audio is refused | The selected track is dropped, the named track is not. Undo takes back what was written. |
 
 ## Recording
 
@@ -126,9 +140,10 @@ something on track 3. Listen on headphones.
 
 1. **Stock when unlinked.** Flash the build and play the tape.
    - *Expected:* every track centred and as on stereo-fx. No bracket on the tape screen.
-2. **Link 1 + 2.** Tape screen: hold T1, press T2.
+2. **Link 1 + 2.** Tape screen: hold T1 for about half a second, then press T2.
    - *Expected:* toast `tracks 1+2 linked: stereo`, a bracket at the left of lanes 1 and 2. The drum loop is hard left,
      the chord hard right. Track 3 stays centred.
+   - Then unlink and press T1 and T2 together quickly. *Expected:* no toast, no link change. Link again.
 3. **Odd track rules the pair.** Mixer: turn track 1's volume, then its pan. Then turn track 2's volume and pan.
    - *Expected:* track 1's volume changes both sides. Its pan moves the balance (hard left silences the chord). Track
      2's knobs change nothing.
@@ -140,10 +155,17 @@ something on track 3. Listen on headphones.
    - *Expected:* the drop is undone on both tracks in one step. Press left again: the lift is undone on both.
 7. **Split and join.** Scissors in the middle of the pair's clip, then Shift + scissors at the same place.
    - *Expected:* both lanes split, then both join.
-8. **Long lift refused.** Make a clip longer than 45 s on the linked pair and press lift on it.
+8. **Long lift refused.** Make a clip of 45 s or more on the linked pair and press lift on it.
    - *Expected:* toast `linked lift: 45 s at most`, nothing lifted.
+   - Slide the same clip with R246's clip slide. *Expected:* toast `linked lift over 45 s: one side only`. Track 1's
+     clip moves. Track 2's clip and audio stay where they were. Undo puts track 1 back.
+   - Slide a short clip of the pair. *Expected:* both tracks move together.
 9. **Mono drop on a pair.** Unlink 3 + 4, lift a clip on track 3, then drop it on the linked pair 1 + 2.
    - *Expected:* the clip plays centred on the pair (both tracks).
+   - Link 3 + 4. Lift a short clip on the pair 1 + 2, select 3 + 4, press tape + drop (paste).
+     *Expected:* drums left, chord right on 3 + 4. Undo.
+   - Set a loop over the pair's clip, select 1 + 2, press tape + Shift + drop (bounce).
+     *Expected:* the mix of all tracks plays centred on the pair, with no crackle. Undo restores both tracks.
 10. **Recording.** With 1 + 2 linked and T2 pressed (track 1 selected), record a few bars.
     - *Expected:* the take lands on track 1 only and plays on the left. Track 2 is unchanged.
 11. **Per tape and power.** Switch to tape 2, then back to tape 1, then power-cycle.
@@ -167,6 +189,8 @@ something on track 3. Listen on headphones.
 - **A lift or drop changed only one track of a linked pair.** The hook did not see the link (`kn_pair_link`) or the
   clipboard was rewritten in between (a sampler copy shares the buffer). Check the toasts.
 - **Undo needs two presses for one pair edit.** The partner's before event came after the step closed.
+- **Track 2 holds track 1's audio after a slide or drop.** A lift of one side was taken for a mono clip. Check
+  `kn_pair_link` at the drop: the rule writes the partner from a mono lift only when its source track is not linked.
 - **A crash screen on lift or drop.** A clip row R246 refused. Note the clip ranges and report them: every row goes
   through R246's own add, which panics on a range it does not accept.
 - **Clicks while linked, none unlinked.** The fast path's rounding is not the cause (LSB only). Check CPU with
@@ -174,13 +198,20 @@ something on track 3. Listen on headphones.
 
 ## Tests
 
-`tests/stereo/run.sh` builds and runs the host tests with the address and UB sanitizers. The two new ones:
+`tests/stereo/run.sh` builds and runs the host tests with the address and UB sanitizers. It first checks that no
+source writes R246's clipboard header words through a pointer: `op1_clipboard_write` is the one writer, and it
+forgets a pair lift. The three new tests:
 
 - `pairs_mix_test.c`: the pair mix against the 3.3.2 C mix with gains built from the rule above (every link mask,
   random and edge gains, through `tp_resample` with a stereo insert), the even track's knobs ignored, the odd track's
   mute, the keys (chord, redirect, Shift, off-screen, STEFAN) and the per-tape setting.
-- `pairs_edit_test.c`: a model of R246's clipboard service, clip pool and tape file. Lift, drop (both sides, mono on a
-  pair), split, join, the loop splits, the clip cut, the 45 s limit and its key, the clipboard sides, and REC on a pair.
-  Unlinked edits leave the other track byte for byte, and no edit writes outside its ranges.
+- `pairs_edit_test.c`: a model of R246's clipboard service, clip pool and tape file. Its lift takes one sample more
+  than the range, as R246's does. Lift, drop (both sides, mono on a pair), R246's clip slide (short, and 50 s on one
+  side), split, join (each one undo step), the loop splits, the clip cut, the 45 s limit at exactly 45 s and its key,
+  a failed drop on the partner, the clipboard sides, and REC on a pair. Unlinked edits leave the other track byte for
+  byte, and no edit writes outside its ranges.
+- `pairs_undo_test.c`: a model of the core's tape and clipboard API, with undo's edits asked for on its keys and run by
+  its main-loop service. Bounce on a pair (below and past full scale), merge of a lift of all four, a pair lift merged
+  and pasted onto either pair, one side of a pair, and a mono lift.
 
 The stereo-fx tests run unchanged and still pass, so nothing linked stays bit-identical to stereo-fx.
