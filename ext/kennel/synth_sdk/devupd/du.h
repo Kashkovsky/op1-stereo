@@ -14,8 +14,8 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
        DU_LIST = 7, DU_OFF_GET = 8, DU_OFF_SET = 9,             /* 7..9: kennel inventory (docs/inventory.md) */
        DU_DELETE = 10, DU_RESTART = 11,                         /* 10, 11: plugin files (docs/inventory.md) */
        DU_STAT = 12,                                            /* 12: CRC of the core file on the OP-1 (core patches) */
-       DU_PRESET_APPLY = 13, DU_PRESET_LIST = 14 };             /* 13, 14: presets applied live, the list (bit 32) */
-/* (15 is free: the preset move-aside it was held for was ruled out, owner 2026-11-13; capability 64 = DX banks) */
+       DU_PRESET_APPLY = 13, DU_PRESET_LIST = 14,               /* 13, 14: presets applied live, the list (bit 32) */
+       DU_L1DUMP = 15 };                                        /* 15: the L1 dump file (op1-stereo, du_fs.dump_read) */
 #define DU_CAP_INVENTORY  1                 /* HELLO reply byte 4 (after the u32 version): LIST / OFF_GET / OFF_SET */
 #define DU_CAP_PLUGINS    2                 /* plugins/ paths, DELETE, RESTART; LIST header has the core's CRC */
 #define DU_CAP_PATCH      4                 /* STAT, and OP1_vdk.ldr.knp: the new core as a patch of the one on disk */
@@ -101,6 +101,9 @@ typedef struct {                            /* file system callbacks (firmware: 
     int (*preset_busy)(void *ctx);
     int (*preset_list)(void *ctx, int what, uint32_t from, uint8_t *out, int cap);
     int dx_banks;                           /* 1: user/dx/ paths and their DELETE (HELLO capability 64; needs inv_read) */
+    /* L1DUMP (op1-stereo, docs/stereo/l1-dump.md; 0 = not supported: format): u32 offset -> u32 total, up to
+     * DU_INV_CHUNK bytes of the one dump file (kennel/kn_l1dump.h kn_l1dump_read). No HELLO bit: byte 4 is full. */
+    int (*dump_read)(void *ctx, uint32_t off, uint8_t *out, int cap, uint32_t *total);
 } du_fs;
 typedef struct {
     char path[DU_MAX_PATH];

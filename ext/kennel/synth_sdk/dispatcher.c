@@ -1379,6 +1379,7 @@ static void key_event_body(int code, int pressed)
       fxroute_flush(); settings_flush(); kn_setpage_flush(); ml_flush();
       { extern void tfs_state_flush(void); tfs_state_flush(); } }   /* STEFAN's tracks (screens/tfscreen.c) */
     if (du_prompt_key(code, pressed)) return;                    /* dev update prompt: T1 restart / T2 cancel */
+    { extern int kn_l1dump_key(int, int); if (kn_l1dump_key(code, pressed)) return; }   /* L1 dump: tape, Shift + HELP + T4 (kennel/kn_l1dump.c) */
     kn_core_key(code, pressed);                                  /* key hold events (kennel/kn_core.c) */
     if (code == 0x15 && pressed && se_ready && se_is_open()) { se_open_close(0); se_swap(); }   /* SEQ leaves the sample
                                                                  * editor also when a feature (MIDI sequencer) takes SEQ below (op1r-src 4c67b3d) */

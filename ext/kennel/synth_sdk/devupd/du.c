@@ -351,6 +351,15 @@ int du_handle(du_session *s, const uint8_t *msg, int n, uint8_t *rep)
         if (k < 0) return reply_wide(rep, cmd, seq, rd32(pl) > total ? DU_E_OFFSET : DU_E_IO, total, 0, 0);
         return reply_wide(rep, cmd, seq, DU_OK, total, chunk, k);
     }
+    case DU_L1DUMP: {                                             /* u32 offset -> u32 total, dump bytes from there */
+        if (!s->fs->dump_read) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
+        if (pn != 4) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
+        uint8_t chunk[DU_INV_CHUNK];
+        uint32_t total = 0;
+        int k = s->fs->dump_read(s->fs->ctx, rd32(pl), chunk, DU_INV_CHUNK, &total);
+        if (k < 0) return reply_wide(rep, cmd, seq, rd32(pl) > total ? DU_E_OFFSET : DU_E_IO, total, 0, 0);
+        return reply_wide(rep, cmd, seq, DU_OK, total, chunk, k);
+    }
     case DU_OFF_GET: {                                            /* u8 at_boot, u16 offset -> u32 total, bytes */
         if (!s->fs->off_get) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
         if (pn != 3) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);

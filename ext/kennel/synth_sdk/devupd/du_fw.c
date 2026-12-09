@@ -700,8 +700,11 @@ void kn_presets_live(void);
 static int f_preset_start(void *c) { (void)c; return kn_presets_start(); }
 static int f_preset_busy(void *c) { (void)c; return kn_presets_busy(); }
 static int f_preset_list(void *c, int what, uint32_t from, uint8_t *out, int cap) { (void)c; return kn_presets_list(what, from, out, cap); }
+int kn_l1dump_read(uint32_t off, uint8_t *out, int cap, uint32_t *total);   /* kennel/kn_l1dump.c */
+static int f_dump_read(void *c, uint32_t off, uint8_t *out, int cap, uint32_t *total) { (void)c; return kn_l1dump_read(off, out, cap, total); }
 static const du_fs fw_fs = { f_open, f_write, f_close, f_remove, f_key, f_reboot, 0, f_inv, f_off_get, f_off_set, f_stat, 1, 1,
-                             f_preset_start, f_preset_busy, f_preset_list, 1 };   /* (1: user/dx/ banks, applied like any file) */
+                             f_preset_start, f_preset_busy, f_preset_list, 1,      /* (1: user/dx/ banks, applied like any file) */
+                             f_dump_read };
 
 static void send_sysex(const uint8_t *m, int n)
 {
