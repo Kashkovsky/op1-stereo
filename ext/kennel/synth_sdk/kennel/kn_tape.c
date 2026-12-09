@@ -416,9 +416,14 @@ static void pair_drop(int dst, void *pool, const int32_t *clip)
     const int32_t at = c[1];
     int32_t len = CLIP_LEN;
     if (len > TRACK_SAMPLES - at) len = TRACK_SAMPLES - at;
+    static char fail[] = "linked drop failed on track 1";
     in_clip_event = 1;
     edit_event(OP1_TAPE_DROP, q, 1, at, at + CLIP_LEN, -1, 0);
-    if (len > 0 && CLIPS_ADD(pool, c) >= 0) op1_tape_restore(q, at, len, src);
+    if (len > 0 && (CLIPS_ADD(pool, c) < 0 || op1_tape_restore(q, at, len, src) < 0)) {   /* no row, or its audio not
+                                                       * written: the pair is half dropped, said so */
+        fail[sizeof fail - 2] = (char)('1' + q);
+        op1_toast(fail);
+    }
     edit_event(OP1_TAPE_DROP, q, 0, at, at + CLIP_LEN, -1, 0);
     in_clip_event = 0;
 }

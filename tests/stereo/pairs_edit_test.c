@@ -26,7 +26,13 @@ int32_t host_track_base[4] = { 0, NS * 2, NS * 4, NS * 6 }, host_run, host_tape_
 static int32_t fpos;
 int32_t host_lseek(int fd, int32_t off, int whence) { (void)fd; fpos = whence ? fpos + off : off; return fpos; }
 int host_read(int fd, void *dst, int len) { (void)fd; memcpy(dst, (uint8_t *)file + fpos, (size_t)len); fpos += len; return len; }
-int host_write(int fd, const void *src, int len) { (void)fd; memcpy((uint8_t *)file + fpos, src, (size_t)len); fpos += len; return len; }
+static int write_fails;                                  /* the next tape file write is refused */
+int host_write(int fd, const void *src, int len)
+{
+    (void)fd;
+    if (write_fails) { write_fails = 0; return -1; }
+    memcpy((uint8_t *)file + fpos, src, (size_t)len); fpos += len; return len;
+}
 static int16_t *trk(int t) { return file + (size_t)t * NS; }
 
 static uint8_t pool[0x1A04];
@@ -164,8 +170,9 @@ int kn_feature_count(void) { return 0; }
 const op1_feature_t *kn_feature_at(int i) { (void)i; return 0; }
 uint8_t host_shift;
 static int toasts;
+static const char *last_toast = "";
 void host_dispatch_key(int c, int p) { (void)c; (void)p; }
-void op1_toast(const char *t) { (void)t; toasts++; }
+void op1_toast(const char *t) { last_toast = t; toasts++; }
 int32_t op1_setting_get(const char *f, const char *k, int32_t d) { (void)f; (void)k; return d; }
 void op1_setting_set(const char *f, const char *k, int32_t v) { (void)f; (void)k; (void)v; }
 int op1_tape_current(void) { return 0; }
@@ -309,6 +316,20 @@ int main(void)
         drop(2, AT + 0x400000);
         CHECK(is(2, AT + 0x400000, N, 0, 0) && !memcmp(trk(3), shadow + 3 * (size_t)NS, (size_t)NS * 2) && clips_of(3, cl) == 0,
               "one side of a pair dropped on the other pair: track 3 only"); }
+
+    /* 6d. the partner's half of a drop fails (no free clip row, or the file write refused): never silently */
+    reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
+    lift(0, A + 10);
+    for (int id = 0; id < 511; id++) if (!P_HAS(id)) { P_HAS(id) = 1; P_REC(id)[0] = 3; P_REC(id)[1] = 0; P_REC(id)[2] = 0; P_FREE--; }
+    toasts = 0;
+    drop(0, AT);
+    CHECK(toasts == 1 && !strcmp(last_toast, "linked drop failed on track 2") && is(1, AT, L, -1, 0),
+          "no row for the partner: track 2 not written, said so");
+    reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
+    lift(0, A + 10);
+    toasts = 0; write_fails = 1;
+    drop(1, AT);                                          /* the even side: the partner is track 1 */
+    CHECK(toasts == 1 && !strcmp(last_toast, "linked drop failed on track 1"), "the partner's audio refused: said so");
 
     /* 7. a clipboard written by another feature (copy loop) is no pair lift any more */
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
