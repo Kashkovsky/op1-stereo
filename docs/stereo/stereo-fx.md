@@ -32,7 +32,8 @@ pair, and the strip gets one stereo stage, WIDTH, to prove it. The reverse-engin
   to full takes 12 blocks (17 ms). A new time first fades the width to 0, moves the delay at rest, then fades back in.
   The delay line is 4 KB per track and is cleared when the stage starts.
 - `ts_dsp.h`: after the strip's mono chain, each track in the mask runs the stage. The mono decisions are the 3.3.2
-  ones, line for line. A muted track with no pre-fader reader resets the stage.
+  ones, line for line. A muted track with no pre-fader reader resets the stage. One stage starts a block, since a
+  start clears 4 KB. Another track that would start stays mono that block and starts in the next.
 - `strip.c`: a WIDTH stop in the Shift + T2 cycle (below). Tape rows are saved as `4:` (word 7 as 4 hex digits)
   while any track has a width or time, and as the old `3:` otherwise, so 3.4 can still read them.
 
@@ -141,7 +142,8 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   to tape L / R in its master mix stage. You hear the width on playback, not while recording. The map covers this
   gap in section 3.
 - Bounce copies the recorded tracks without the stage, as it does without the strip.
-- The strip's start cap (`TS_MAX`) counts mono chain starts. The stage is bounded by the ON cap of two.
+- The strip's start cap (`TS_MAX`) counts mono chain starts. The stage is bounded by the ON cap of two, and starts
+  one a block. Two widths switched on in the same block reach stereo one block (1.5 ms) apart.
 
 ## Tests
 
@@ -151,6 +153,7 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   bit, a 3.3.2-style insert, every stereo mask, R = L as mono, the per-block flag, the mask, and the wanted mask.
 - `tape_width_test.c` covers the stage (off, impulse response at three times, mono sum, glide, the time move, fade
   out, full scale). It also checks `ts_block` with widths at 0, and on a mono core, against 3.3.2's `ts_block`
-  (`ref_ts_block_332.h`) over 6,000 random blocks.
+  (`ref_ts_block_332.h`) over 6,000 random blocks, and that two stages switched on together start in different
+  blocks, each from a silent line.
 - `strip_width_page_test.c` drives the WIDTH stop through the feature's input, event and overlay. It covers the
   keys, the cap, lines of at most 16 px, the `4:` and `3:` rows, and a tape switch.

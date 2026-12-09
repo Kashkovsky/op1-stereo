@@ -3,7 +3,8 @@
  *      -I ext/kennel/synth_sdk tests/stereo/tape_width_test.c -o /tmp/tape_width_test && /tmp/tape_width_test
  * The stage: off is untouched, L = x + w d and R = x - w d with d the track D samples ago, the mono sum is the dry
  * track, the width glides, a new time moves at rest, it stops after a fade. ts_block: with every width 0 (or on a
- * mono core) the strip is bit for bit hundekraft 3.3.2's (ref_ts_block_332.h); a width makes the track stereo.
+ * mono core) the strip is bit for bit hundekraft 3.3.2's (ref_ts_block_332.h); a width makes the track stereo, one
+ * stage start a block.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #include "../../ext/kennel/synth_sdk/plugins/strip/ts_dsp.h"
 #include "ref_ts_block_332.h"
@@ -216,6 +217,35 @@ static void block_tests(void)
         blocks++;
     }
     CHECK(!busy && blocks <= WMAX / TW_STEP + 2, "OFF: the stage let go after %d blocks", blocks);
+
+    /* two widths switched on in the same block: one stage starts (clears its line), the other stays mono and busy and
+     * starts the next block; each starts from a silent line, and the mono sum stays the dry track throughout */
+    bank_init(&kn, 1);
+    for (int t = 0; t < 4; t++) words_flat(t);
+    memset(kn.tw, 0x55, sizeof kn.tw);                         /* stale lines: a start that skips its clear echoes */
+    for (int t = 0; t < 4; t++) kn.tw[t].run = 0;
+    kw[1][7] = kw[3][7] = OP1_TAPE_ON | 127 << OP1_TAPE_WIDTH_SH;
+    for (int i = 0; i < 8; i++) g[i] = 0x4000;
+    uint8_t seen = 0, first[4] = { 0 };
+    int starts_ok = 1, sum_bad = 0, echo = 0;
+    for (int b = 0; b < 20; b++) {
+        int16_t x[4][64];
+        for (int t = 0; t < 4; t++) for (int i = 0; i < 64; i++) x[t][i] = tn[t][i] = (int16_t)(rnd16() >> 1);
+        uint8_t st = 0;
+        const op1_tape_blk bn = { tn, g, (const volatile uint16_t (*)[8])kw, 0, 0xA, 0, 0, trr, &st };
+        busy = ts_block(&kn, &bn);
+        starts_ok &= __builtin_popcount(st & ~seen) <= 1 && busy == 0xA;
+        for (int t = 1; t < 4; t += 2) {
+            if (st >> t & 1) {
+                for (int i = 0; i < 64; i++) sum_bad += tn[t][i] + trr[t][i] != 2 * x[t][i];
+                if (!(seen >> t & 1)) { first[t] = (uint8_t)b; for (int i = 0; i < 64; i++) echo += tn[t][i] != trr[t][i]; }
+            } else sum_bad += memcmp(tn[t], x[t], sizeof x[t]) != 0;
+        }
+        seen |= st;
+    }
+    CHECK(starts_ok && seen == 0xA && first[1] != first[3] && (first[1] | first[3]) <= 1 && !sum_bad && !echo,
+          "stage starts: one a block (tracks 2 / 4 at blocks %d / %d), %d samples off, %d echoes of a stale line",
+          first[1], first[3], sum_bad, echo);
 }
 
 int main(void)

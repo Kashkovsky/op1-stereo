@@ -13,6 +13,7 @@
  *   - else cs_block (the bus strip's DSP: stages, glides, fades, ON / OFF).
  * Then the stereo stage (tw_dsp.h, op1-stereo cores: bank.stereo) on every track in the mask whatever the strip did:
  * a track ON with a width, or still fading its width out, writes L and R and is stereo this block (muted: reset).
+ * One stage starts a block (its start clears 4 KB); another that would start waits, mono, and stays in the mask.
  * Returns the tracks still running (the core keeps them in its mask for a fade out or a glide back to flat).
  * Modulation: tracks with the follow bit (word 7 OP1_TAPE_FOLLOW) add the master LFO's offsets (b->mod, 0 while it
  * publishes none); the core keeps such a track in the mask while the LFO runs, flat or not.
@@ -59,7 +60,7 @@ static inline void ts_tgt(const op1_tape_blk *b, int t, uint16_t *tgt)
 static CS_SMALL uint8_t ts_block(ts_bank *k, const op1_tape_blk *b)
 {
     uint8_t busy = 0, turn = 0xFF;
-    int started = 0, running = 0;
+    int started = 0, running = 0, wstarted = 0;
     for (int c = 0; c < CS_NP; c++) k->lmod[c] = b->mod ? b->mod[c] : 0;
     for (int t = 0; t < OP1_TAPE_NTRK; t++) running += k->st[t].run;
     for (int j = 0; j < OP1_TAPE_NTRK; j++) {              /* from rr: the first steady track whose words moved (or
@@ -95,10 +96,14 @@ static CS_SMALL uint8_t ts_block(ts_bank *k, const op1_tape_blk *b)
             }
         }
         if (!k->stereo) continue;
-        if (muted) tw_reset(&k->tw[t]);
-        else if (tw_block(&k->tw[t], b->tr[t], b->tr_r[t], on ? tw_width(w7) : 0, tw_delay(tw_pos(w7)))) {
-            *b->stereo |= bit;
-            busy |= bit;
+        tw_state *v = &k->tw[t];
+        const int32_t wt = on ? tw_width(w7) : 0;
+        if (muted) tw_reset(v);
+        else if (!v->run && wt && wstarted) busy |= bit;   /* a stage start clears its line (4 KB): one a block, the
+                                                             * others mono until their turn */
+        else {
+            wstarted |= !v->run && wt;
+            if (tw_block(v, b->tr[t], b->tr_r[t], wt, tw_delay(tw_pos(w7)))) { *b->stereo |= bit; busy |= bit; }
         }
     }
     if (turn != 0xFF) k->rr = (uint8_t)((turn + 1) & 3);

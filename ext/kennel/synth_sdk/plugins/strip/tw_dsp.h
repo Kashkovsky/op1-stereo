@@ -4,7 +4,7 @@
  * so (L + R) / 2 = x: the mono fold-down is the dry track, and the track's level stays where it was. w is the width
  * (word 7 OP1_TAPE_WIDTH, 0..127 to 0..0.75), D the time (word 7 OP1_TAPE_TIME: 1 .. 40 ms, 20 ms at 0).
  * Cost per running track and block: one 64-sample pass (a delay read, a delay write, one multiply, two saturated adds
- * a sample) and 4 KB of delay line, cleared once when the stage starts.
+ * a sample) and 4 KB of delay line, cleared once when the stage starts (ts_block starts one a block).
  * Glides: w moves to its target by at most TW_STEP a block (0 to full in 12 blocks, 17 ms), linear per sample. A new
  * time fades w to 0, moves D at rest (the side is silent there, so the jump is not heard) and fades back in. The stage
  * stops at w 0 with its target 0; the track is mono again from the next block.
