@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP-1 L1 dump</title>
+<!-- Fetches kn_l1dump.bin from the OP-1 over USB MIDI (devupd command 15, L1DUMP). Steps: docs/stereo/l1-dump.md.
+     Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). -->
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 40em; margin: 2em auto; padding: 0 16px; }
+  button, select { font: inherit; }
+  #log { white-space: pre-wrap; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>OP-1 L1 dump</h1>
+<p>Copies <code>kn_l1dump.bin</code> from an OP-1 running the op1-stereo l1-dump firmware to this computer. Open this
+file in Chrome or Edge, close the hundekraft workshop page, connect the OP-1 by USB (not in disk mode), make a dump on the
+OP-1 first (tape mode, hold Shift and HELP, press T4).</p>
+<p><button id="connect">Connect</button> from <select id="in"></select> to <select id="out"></select></p>
+<p><button id="fetch" disabled>Fetch dump</button> <progress id="bar" value="0" max="1"></progress></p>
+<p id="log"></p>
+<script>
+'use strict';
+var HDR = [0xF0, 0x00, 0x20, 0x76, 0x7D], L1DUMP = 15, REPLY = 0x40;
+var STATUS = { 1: 'this firmware has no L1 dump command: flash the l1-dump build',
+               5: 'offset past the end', 7: 'no dump on the OP-1 (or one is being written): make one first' };
+
+function pack7(b) {                                     /* devupd/du.c du_pack7: 7 bytes -> MSB byte + 7 low halves */
+  var o = [];
+  for (var i = 0; i < b.length; i += 7) {
+    var g = b.slice(i, i + 7), hi = 0;
+    g.forEach(function (x, k) { hi |= (x >> 7) << k; });
+    o.push(hi); g.forEach(function (x) { o.push(x & 0x7F); });
+  }
+  return o;
+}
+function unpack7(b) {
+  var o = [];
+  for (var i = 0; i < b.length;) {
+    var hi = b[i++];
+    for (var k = 0; k < 7 && i < b.length; k++, i++) o.push(b[i] | (hi >> k & 1) << 7);
+  }
+  return o;
+}
+function request(seq, off) {
+  var le = [off & 255, off >>> 8 & 255, off >>> 16 & 255, off >>> 24];
+  return Uint8Array.from(HDR.concat([L1DUMP, seq & 0x7F, seq >> 7 & 0x7F], pack7(le), [0xF7]));
+}
+function parseReply(m, seq) {                           /* -> {status, total, data} for our reply, else null */
+  if (m.length < 10 || m[m.length - 1] !== 0xF7 || m[5] !== (L1DUMP | REPLY) || (m[6] | m[7] << 7) !== seq) return null;
+  for (var i = 0; i < HDR.length; i++) if (m[i] !== HDR[i]) return null;
+  var p = unpack7(Array.from(m.slice(8, m.length - 1)));
+  if (!p.length) return null;
+  var total = p.length >= 5 ? (p[1] | p[2] << 8 | p[3] << 16 | p[4] << 24) >>> 0 : 0;
+  return { status: p[0], total: total, data: Uint8Array.from(p.slice(5)) };
+}
+function ask(input, output, seq, off, ms) {             /* one request, its reply or null after ms */
+  return new Promise(function (done) {
+    var timer = setTimeout(function () { input.onmidimessage = null; done(null); }, ms);
+    input.onmidimessage = function (e) {
+      var r = parseReply(e.data, seq);
+      if (!r) return;
+      clearTimeout(timer); input.onmidimessage = null; done(r);
+    };
+    output.send(request(seq, off));
+  });
+}
+async function fetchDump(input, output, progress, ms) {   /* the whole file, as the OP-1 has it */
+  var parts = [], off = 0, total = -1, seq = 0;
+  for (;;) {
+    var r = null;
+    for (var tries = 0; tries < 5 && !r; tries++) { seq = (seq + 1) & 0x3FFF; r = await ask(input, output, seq, off, ms || 1000); }
+    if (!r) throw new Error('no answer from the OP-1 at byte ' + off + ': is it connected and not in disk mode?');
+    if (r.status) throw new Error(STATUS[r.status] || 'OP-1 status ' + r.status);
+    if (total < 0) total = r.total;
+    else if (r.total !== total) throw new Error('the dump changed while it was read: fetch again');
+    if (!r.data.length || off + r.data.length > total) break;
+    parts.push(r.data); off += r.data.length; progress(off, total);
+    if (off === total) break;
+  }
+  if (off !== total) throw new Error('got ' + off + ' of ' + total + ' bytes: fetch again');
+  var out = new Uint8Array(total), at = 0;
+  parts.forEach(function (p) { out.set(p, at); at += p.length; });
+  return out;
+}
+
+var ports = { in: [], out: [] };
+function log(t) { document.getElementById('log').textContent = t; }
+function fill(id, list) {
+  var sel = document.getElementById(id), best = 0;
+  sel.innerHTML = '';
+  list.forEach(function (p, i) {
+    var o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o);
+    if (/op-?1/i.test(p.name) && !best) best = i;
+  });
+  sel.value = best;
+}
+document.getElementById('connect').onclick = async function () {
+  if (!navigator.requestMIDIAccess) { log('This browser has no Web MIDI: use Chrome or Edge.'); return; }
+  try {
+    var midi = await navigator.requestMIDIAccess({ sysex: true });
+    ports.in = Array.from(midi.inputs.values()); ports.out = Array.from(midi.outputs.values());
+    fill('in', ports.in); fill('out', ports.out);
+    document.getElementById('fetch').disabled = !ports.in.length || !ports.out.length;
+    log(ports.in.length ? 'Connected. Pick the OP-1 in both lists, then Fetch dump.' : 'No MIDI ports: is the OP-1 connected?');
+  } catch (e) { log('MIDI access refused: ' + e.message + '. Allow MIDI (SysEx) for this page and try again.'); }
+};
+document.getElementById('fetch').onclick = async function () {
+  var input = ports.in[document.getElementById('in').value], output = ports.out[document.getElementById('out').value];
+  var bar = document.getElementById('bar'), btn = document.getElementById('fetch');
+  btn.disabled = true; log('Fetching...');
+  try {
+    var data = await fetchDump(input, output, function (n, t) { bar.max = t; bar.value = n; });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+    a.download = 'kn_l1dump.bin'; document.body.appendChild(a); a.click(); a.remove();
+    log('Saved kn_l1dump.bin, ' + data.length + ' bytes (your Downloads folder). Check it:\n' +
+        '  python3 tools/stereo/l1dump_check.py ~/Downloads/kn_l1dump.bin');
+  } catch (e) { log('Failed: ' + e.message); }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>

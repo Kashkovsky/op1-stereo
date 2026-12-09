@@ -17,3 +17,9 @@ for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_te
     printf '%s: ' "$t"
     "$out/$t" "$out" | tail -1
 done
+# the dump l1dump_test wrote, through the owner's check script: the good one passes and splits, one changed byte fails
+python3 "$root/tools/stereo/l1dump_check.py" "$out/kn_l1dump.bin" | head -1
+test -s "$out/kn_l1dump.ffa00000.bin" && test -s "$out/kn_l1dump.ff800000.bin"
+if python3 "$root/tools/stereo/l1dump_check.py" --check "$out/kn_l1dump_bad.bin"; then echo "FAIL: a damaged dump passed"; exit 1; fi
+# the owner's fetch page (tools/stereo/l1dump_fetch.html) against the device's recorded replies
+if command -v node >/dev/null; then printf 'l1dump_fetch_test: '; node "$root/tests/stereo/l1dump_fetch_test.mjs" "$out"; else echo "l1dump_fetch_test: skipped (no node)"; fi
