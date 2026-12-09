@@ -363,7 +363,7 @@ int kn_clip_service(void)                             /* CALL audio_clipboard_se
  *          from, the halves swap first, so left stays left
  *   split, join (scissors, Shift + scissors)  R246's own call on the partner. Not the loop splits before a lift of all
  *          four (flag 1): those split every track already
- * A pair lift over 45 s lifts the selected track only (kn_pairs.c refuses it at the key when it can see it first). */
+ * A pair lift of 45 s or more lifts the selected track only (kn_pairs.c refuses it at the key when it can see it). */
 #define PAIR_HALF 0x1E47F4                            /* samples: half of the clipboard buffer */
 #define pair_buf() (CB_BUF + PAIR_HALF)
 static int8_t pc_ch = -1;                             /* the clipboard holds a pair lift of track pc_ch (its header), */
@@ -386,7 +386,8 @@ static void pair_lift(int ch, int32_t start, int32_t stop)
     kn_pair_clip_forget();
     const int p = kn_pair_partner(kn_pair_link, ch);
     if (p < 0 || stop <= start) return;
-    if (stop - start > PAIR_HALF) { op1_toast("linked lift over 45 s: one side only"); return; }
+    if (stop - start >= PAIR_HALF) { op1_toast("linked lift over 45 s: one side only"); return; }   /* R246's lift
+                                                       * takes stop - start + 1 samples: a side holds PAIR_HALF */
     int16_t *slots[4] = { 0, 0, 0, 0 };
     slots[p] = pair_buf();
     in_clip_event = 1;

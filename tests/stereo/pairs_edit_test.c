@@ -76,14 +76,17 @@ static int clips_of(int t, int32_t (*out)[2])             /* by start */
     return n;
 }
 
-int16_t *host_cb_slots[4], host_cb_buf[0x3C8FE8 + 64];
+#define CB_SAMPLES 0x3C8FE8                               /* R246's clipboard buffer; then a guard the test fills */
+int16_t *host_cb_slots[4], host_cb_buf[CB_SAMPLES + 64];
 int32_t host_cb_channel = -1, host_cb_kind, host_clipq[16 * 8], host_clip_cons, host_clip_prod, host_clip_len;
-int host_clip_lift(int ch, int32_t start, int32_t stop, int16_t **slots)   /* R246's lift: audio out, zeros in */
+int host_clip_lift(int ch, int32_t start, int32_t stop, int16_t **slots)   /* R246's lift: audio out, zeros in, the
+                                                          * sample at stop too (0x01A548CA: R5 = stop + 1) */
 {
-    memcpy(slots[ch], trk(ch) + start, (size_t)(stop - start) * 2);
-    memset(trk(ch) + start, 0, (size_t)(stop - start) * 2);
+    memcpy(slots[ch], trk(ch) + start, (size_t)(stop - start + 1) * 2);
+    memset(trk(ch) + start, 0, (size_t)(stop - start + 1) * 2);
     return 0;
 }
+static int guard_kept(void) { for (int i = CB_SAMPLES; i < CB_SAMPLES + 64; i++) if (host_cb_buf[i] != 0x5A5A) return 0; return 1; }
 int host_clip_lift_all(int32_t a, int32_t b, void *h) { (void)a; (void)b; (void)h; return 0; }
 int host_clip_service(void)                               /* R246's audio_clipboard_service, commands 0 and 2 */
 {
@@ -185,6 +188,7 @@ static void reset(void)
 {
     memset(file, 0, (size_t)NS * 8); memset(pool, 0, sizeof pool); P_FREE = 512;
     host_cb_kind = 0; host_cb_channel = -1; host_clip_len = 0; nev = 0; toasts = 0;
+    for (int i = CB_SAMPLES; i < CB_SAMPLES + 64; i++) host_cb_buf[i] = 0x5A5A;
     kn_pair_clip_forget(); kn_pair_link = 0;
 }
 
@@ -240,7 +244,8 @@ int main(void)
     kn_pair_link = 1;
     lift(0, A + 10);
     CHECK(clips_of(1, cl) == 1 && cl[0][0] == A - 20000 && cl[0][1] == A, "partner cut: the part before kept, the short part after dropped");
-    CHECK(is(1, A - 20000, 20000, 1, A - 20000) && is(1, B, 100, 1, B), "partner cut: audio outside the range kept");
+    CHECK(is(1, A - 20000, 20000, 1, A - 20000) && is(1, B + 1, 99, 1, B + 1) && trk(1)[B] == 0,
+          "partner cut: audio outside the range kept (R246's lift zeros the sample at stop too)");
 
     /* 5. split and join (scissors / Shift + scissors) on a pair; the loop splits (flag 1) are not repeated */
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
@@ -263,6 +268,21 @@ int main(void)
     CHECK(kn_pair_key(0x0A, 1, 1) == 1 && toasts == 1 && kn_pair_key(0x0A, 0, 1) == 1, "lift key refused over 45 s");
     record(0, 0x200000, 0x210000); host_pos_q6 = 0x200100 << 6;
     CHECK(kn_pair_key(0x0A, 1, 1) == 0 && kn_pair_key(0x0A, 0, 1) == 0, "lift key passes a short clip");
+
+    /* 6b. exactly 45 s: R246's lift takes one sample more than the clip, so a side does not fit. One side only, and
+     * nothing past the clipboard; a sample shorter is a pair lift whose sides are whole */
+    {   const int32_t H = 0x1E47F4;
+        reset(); record(0, 0, H); record(1, 0, H); sync_shadow(); kn_pair_link = 1;
+        lift(0, 10);
+        CHECK(toasts == 1 && !memcmp(trk(1), shadow + NS, (size_t)NS * 2) && clips_of(1, cl) == 1, "45 s: track 2 kept");
+        CHECK(guard_kept() && !kn_pair_clip_side(1), "45 s: nothing written past the clipboard");
+        reset(); record(0, 0, H); record(1, 0, H); kn_pair_link = 1; host_track = 0; host_pos_q6 = 50 << 6;
+        CHECK(kn_pair_key(0x0A, 1, 1) == 1 && toasts == 1 && kn_pair_key(0x0A, 0, 1) == 1, "lift key refused at 45 s");
+        reset(); record(0, 0, H - 1); record(1, 0, H - 1); kn_pair_link = 1;
+        lift(0, 10);
+        CHECK(toasts == 0 && kn_pair_clip_side(1) && is(1, 0, H - 1, -1, 0), "a sample under 45 s: a pair lift");
+        CHECK(guard_kept() && kn_pair_clip_side(1)[0] == pat(1, 0) && kn_pair_clip_side(1)[H - 2] == pat(1, H - 2) &&
+              kn_pair_clip_side(0)[H - 2] == pat(0, H - 2), "a sample under 45 s: both sides whole, nothing past"); }
 
     /* 7. a clipboard written by another feature (copy loop) is no pair lift any more */
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;

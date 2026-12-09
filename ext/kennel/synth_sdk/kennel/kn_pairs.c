@@ -5,7 +5,8 @@
  * theirs): hold T1 and press T2 (either order) to link or unlink tracks 1 + 2, T3 with T4 for 3 + 4. While a pair is
  * linked, its even key acts as its odd key (select, Shift + T mute), so the pair is selected and muted as one track.
  * STEFAN's screen keeps its own track keys: there the chord still links, and T2 / T4 select their own track.
- * Lift on a linked pair whose clip at the playhead is over 45 s is refused with a toast (a pair lift holds 45 s a side).
+ * Lift on a linked pair whose clip at the playhead is 45 s or longer is refused with a toast (a pair lift holds under
+ * 45 s a side: R246's lift takes one sample more than the clip, kennel/kn_tape.c).
  * Saved per tape in the core settings (op1.db, "pairs.link1" .. "pairs.link4", bits as kn_pair_link), read at boot and
  * after each tape switch. No row: 0, every track mono as in stock.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
@@ -56,7 +57,7 @@ int kn_pair_key(int code, int pressed, int tape_screen)
         if (!pressed) { const int t = lift_taken; lift_taken = 0; return t; }
         const int sel = op1_tape_track();
         if (!tape_screen || SHIFT || kn_pair_partner(kn_pair_link, sel) < 0 ||
-            kn_clip_len_at(sel, op1_tape_pos_get()) <= PAIR_HALF) return 0;
+            kn_clip_len_at(sel, op1_tape_pos_get()) < PAIR_HALF) return 0;
         op1_toast("linked lift: 45 s at most");
         lift_taken = 1;
         return 1;
