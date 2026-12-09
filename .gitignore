@@ -4,3 +4,12 @@ toolchain/
 __pycache__/
 *.pyc
 ext/kennel/synth_sdk/display/fxgeneric.svg
+
+# op1-stereo: firmware images and data that must never be committed
+*.op1
+*.ldr
+*.LDR
+*.elf
+*.img
+r246/
+.DS_Store
