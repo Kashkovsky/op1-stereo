@@ -2,7 +2,8 @@
  * and its setting. The mix (screens/usbtrack.c, tape/tm.c) and the tape edits (kennel/kn_tape.c) read kn_pair_link.
  *
  * Keys, on the tape screen, after the tape features' key hooks (so tape + T, the MIDI tape view and the rest keep
- * theirs): hold T1 and press T2 (either order) to link or unlink tracks 1 + 2, T3 with T4 for 3 + 4. While a pair is
+ * theirs): hold T1 for 400 ms, then press T2 (either order) to link or unlink tracks 1 + 2, T3 with T4 for 3 + 4. A
+ * quicker overlap (two track keys pressed together by accident) goes to R246 as stock. While a pair is
  * linked, its even key acts as its odd key (select, Shift + T mute), so the pair is selected and muted as one track.
  * STEFAN's screen keeps its own track keys: there the chord still links, and T2 / T4 select their own track.
  * Lift on a linked pair whose clip at the playhead is 45 s or longer is refused with a toast (a pair lift holds under
@@ -22,14 +23,24 @@ void op1_toast(const char *text);
 #define KEY_LIFT 0x0A
 #define PAIR_HALF 0x1E47F4                                          /* samples: a pair lift's room (kennel/kn_tape.c) */
 int32_t kn_clip_len_at(int track, int32_t pos);                    /* kennel/kn_clips.c */
+#define LINK_HOLD (160u * 1000 * 1000)                               /* core cycles: 400 ms at 400 MHz */
 #ifdef OP1_HOST
 void host_dispatch_key(int code, int pressed);
 extern uint8_t host_shift;
+uint64_t kn_pairs_host_now;                                         /* the test's core cycle counter */
 #define KEY_DISPATCH host_dispatch_key
 #define SHIFT        host_shift
+#define KEY_NOW()    kn_pairs_host_now
 #else
 #define KEY_DISPATCH ((void (*)(int, int))0x019B6C74)                /* KeyHandler::dispatch_key, below the key hooks */
 #define SHIFT        (*(volatile uint8_t *)0x01DD7F78)
+static uint64_t now_cycles(void)                                     /* CYCLES2:CYCLES, as kennel/kn_core.c */
+{
+    uint32_t lo, hi;
+    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(lo), "=d"(hi));
+    return (uint64_t)hi << 32 | lo;
+}
+#define KEY_NOW()    now_cycles()
 #endif
 
 volatile uint8_t kn_pair_link;
@@ -44,9 +55,10 @@ void kn_pair_load(void)
     kn_pair_link = (uint8_t)(v & 3);
 }
 
-/* T keys (bit k: T(k + 1)): down as this handler saw them, taken (press consumed, so the release is too), and sent as
- * their pair's odd key (the release goes the same way, even if the pair is unlinked meanwhile) */
+/* T keys (bit k: T(k + 1)): down as this handler saw them (since down_at), taken (press consumed, so the release is
+ * too), and sent as their pair's odd key (the release goes the same way, even if the pair is unlinked meanwhile) */
 static uint8_t held, taken, redir;
+static uint64_t down_at[4];
 static const char *const msg[2][2] = { { "tracks 1+2 unlinked", "tracks 1+2 linked: stereo" },
                                        { "tracks 3+4 unlinked", "tracks 3+4 linked: stereo" } };
 
@@ -72,8 +84,9 @@ int kn_pair_key(int code, int pressed, int tape_screen)
         return 0;
     }
     if (!tape_screen) return 0;
-    if (!SHIFT && (held >> mate & 1)) {                         /* the chord: link or unlink the pair */
-        held |= bit; taken |= bit;
+    const uint64_t now = KEY_NOW();
+    if (!SHIFT && (held >> mate & 1) && now - down_at[mate] >= LINK_HOLD) {   /* the chord: link or unlink the pair */
+        held |= bit; taken |= bit; down_at[k] = now;
         const uint8_t now = (uint8_t)(kn_pair_link ^ (1 << p));
         kn_pair_link = now;
         op1_setting_set("pairs", link_key(), now);
@@ -83,7 +96,7 @@ int kn_pair_key(int code, int pressed, int tape_screen)
         }
         return 1;
     }
-    held |= bit;
+    held |= bit; down_at[k] = now;
     if ((k & 1) && (kn_pair_link >> p & 1) && !op1_tape_stefan()) {   /* the even key of a linked pair: its odd key */
         redir |= bit;
         KEY_DISPATCH(KEY_T1 + mate, 1);

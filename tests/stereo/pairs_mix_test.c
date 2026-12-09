@@ -176,11 +176,19 @@ int main(void)
     CHECK(kn_pair_partner(1, 0) == 1 && kn_pair_partner(1, 1) == 0 && kn_pair_partner(1, 2) == -1, "pair 1 partners");
     CHECK(kn_pair_partner(2, 3) == 2 && kn_pair_partner(2, 0) == -1 && kn_pair_partner(3, 4) == -1, "pair 2 partners");
 
-    /* 6. keys: hold T1, press T2 links 1 + 2 (saved for tape 1, a toast); the presses and releases are consumed as
-     * expected; T2 alone then acts as T1; T1 + T2 again unlinks */
-    kn_pair_link = 0; cur_tape = 0; sel_track = 0; ndisp = 0;
+    /* 6. keys: hold T1 for 400 ms, press T2 links 1 + 2 (saved for tape 1, a toast); the presses and releases are
+     * consumed as expected; T2 alone then acts as T1; T1 + T2 again unlinks. A quicker overlap is R246's */
+    const uint64_t HOLD = 160u * 1000 * 1000;           /* 400 ms of core cycles */
+    kn_pair_link = 0; cur_tape = 0; sel_track = 0; ndisp = 0; kn_pairs_host_now = 1000;
     CHECK(kn_pair_key(0x06, 1, 1) == 0, "T1 press goes to R246");
-    CHECK(kn_pair_key(0x07, 1, 1) == 1, "T2 with T1 held: taken");
+    kn_pairs_host_now += HOLD - 1;
+    CHECK(kn_pair_key(0x07, 1, 1) == 0 && kn_pair_link == 0 && toasts == 0 && saved[0] == -1,
+          "T2 with T1 held under 400 ms: R246's, nothing linked");
+    CHECK(kn_pair_key(0x07, 0, 1) == 0 && kn_pair_key(0x06, 0, 1) == 0, "both releases R246's");
+    sel_track = 0;
+    CHECK(kn_pair_key(0x06, 1, 1) == 0, "T1 press goes to R246");
+    kn_pairs_host_now += HOLD;
+    CHECK(kn_pair_key(0x07, 1, 1) == 1, "T2 with T1 held 400 ms: taken");
     CHECK(kn_pair_link == 1 && saved[0] == 1 && toasts == 1, "linked and saved (link %d saved %d)", kn_pair_link, saved[0]);
     CHECK(kn_pair_key(0x07, 0, 1) == 1 && kn_pair_key(0x06, 0, 1) == 0, "T2 release taken, T1 release to R246");
     CHECK(ndisp == 0, "nothing injected");
@@ -193,11 +201,13 @@ int main(void)
     CHECK(kn_pair_key(0x09, 1, 1) == 0 && kn_pair_key(0x09, 0, 1) == 0, "T4 unlinked: R246's");
     ndisp = 0;                                          /* T2 first (sent as T1), then T1: the chord, unlinked */
     kn_pair_key(0x07, 1, 1);
+    kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x06, 1, 1) == 1 && kn_pair_link == 0 && saved[0] == 0, "T2 then T1: unlinked");
     CHECK(kn_pair_key(0x07, 0, 1) == 1 && dispatched[ndisp - 1] == 0x06, "the sent T1 is released");
     CHECK(kn_pair_key(0x06, 0, 1) == 1, "the chord's T1 release is taken");
     host_shift = 1;                                     /* Shift held: no chord (mutes) */
     kn_pair_key(0x06, 1, 1);
+    kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x07, 1, 1) == 0 && kn_pair_link == 0, "Shift + T1 + T2: no link");
     kn_pair_key(0x07, 0, 1); kn_pair_key(0x06, 0, 1); host_shift = 0;
     CHECK(kn_pair_key(0x08, 1, 0) == 0, "off the tape screen: nothing");
@@ -205,6 +215,7 @@ int main(void)
     /* linking while the even track is selected moves the selection to the odd one */
     sel_track = 3; ndisp = 0;
     kn_pair_key(0x09, 1, 1);
+    kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x08, 1, 1) == 1 && kn_pair_link == 2 && sel_track == 2, "T4 then T3: linked, track 3 selected (%d)", sel_track);
     kn_pair_key(0x09, 0, 1); kn_pair_key(0x08, 0, 1);
     /* STEFAN's screen: the chord links, T4 keeps its own key */
