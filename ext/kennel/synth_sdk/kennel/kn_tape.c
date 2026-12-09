@@ -480,6 +480,12 @@ int kn_tape_join(int track, int32_t pos)
  * before it sets the run state the audio thread records on: REC before, track and position (start = stop) */
 void kn_rec_start(void)
 {
+    {                                                 /* a linked pair records into its odd (left) track: R246 has no
+                                                       * stereo take (docs/stereo/stereo-pairs.md), the even track stays
+                                                       * as it is. STEFAN's screen owns its own selection */
+        const int t = TAPE_TRACK & 3;
+        if ((t & 1) && kn_pair_partner(kn_pair_link, t) >= 0 && !op1_tape_stefan()) TAPE_TRACK = t - 1;
+    }
     int32_t pos = (int32_t)(TAPE_POS_Q6 >> 6);
     edit_event(OP1_TAPE_REC, TAPE_TRACK & 3, 1, pos, pos, -1, 0);
     EXTENT_RESET();

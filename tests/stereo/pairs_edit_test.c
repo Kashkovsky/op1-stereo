@@ -279,6 +279,17 @@ int main(void)
     CHECK(kn_pair_clip_side(0)[5] == pat(0, A + 5) && kn_pair_clip_side(1)[5] == pat(1, A + 5), "the sides after a swap");
     CHECK(!kn_pair_clip_side(2) && op1_tape_partner(0) == 1 && op1_tape_partner(2) == -1, "other tracks: none");
 
+    /* 9. recording: R246's take is mono. On a linked pair it goes into the odd track, the even one stays as it is */
+    reset(); kn_pair_link = 1; host_track = 1; host_pos_q6 = A << 6;
+    kn_rec_start();
+    CHECK(host_track == 0 && has_ev(OP1_TAPE_REC, 0, 1, A, A) && ev_on(1) == 0, "REC on track 2 of a pair records track 1");
+    kn_pair_link = 0; host_track = 1; nev = 0;
+    kn_rec_start();
+    CHECK(host_track == 1 && has_ev(OP1_TAPE_REC, 1, 1, A, A), "unlinked: the selected track");
+    {   const int32_t c[3] = { 0, A, B }; nev = 0; kn_pair_link = 1;
+        kn_rec_clip_add(pool, c);
+        CHECK(clips_of(0, cl) == 1 && clips_of(1, cl) == 0 && ev_on(1) == 0, "the take's clip on track 1 only"); }
+
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     free(file); free(shadow);
     return fails != 0;
