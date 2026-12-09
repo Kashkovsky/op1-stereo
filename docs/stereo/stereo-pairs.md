@@ -1,0 +1,186 @@
+# Stereo tape tracks as linked pairs
+
+Goal of the run: a flashable hundekraft 3.3.2 firmware for the original OP-1 (R246) with stereo tape tracks and a
+stereo effect per tape track. This unit adds the stereo tracks. Tracks 1 + 2 and tracks 3 + 4 can each be linked into
+one stereo track. The odd track holds the left channel and the even track holds the right. The tape format does not
+change. A linked pair is two mono track files, so stock R246 and older hundekraft builds play it as two mono tracks.
+The storage choice is option a in `r246-record-storage.md`.
+
+Status: playback (stage A) and edits (stage B) are done. Stereo recording (stage C) is not. A take on a linked pair is
+mono and goes into the odd track. The section "Why recording stays mono" explains what is missing.
+
+## What a player does
+
+| Action | Where | Keys |
+|---|---|---|
+| Link or unlink tracks 1 + 2 | tape screen | hold **T1**, press **T2** (or hold T2, press T1) |
+| Link or unlink tracks 3 + 4 | tape screen | hold **T3**, press **T4** (or the reverse) |
+| Select the pair | tape screen | **T1** or **T2** (T2 acts as T1 while 1 + 2 are linked) |
+| Mute the pair | tape screen | **Shift + T1** or **Shift + T2** |
+| Level and pan of the pair | mixer | track 1's volume and pan (track 3's for 3 + 4) |
+
+- A toast confirms each change: `tracks 1+2 linked: stereo` or `tracks 1+2 unlinked`.
+- A white bracket at the left edge of the tape screen joins the two lanes of each linked pair.
+- The link is saved per tape (`pairs.link1` .. `pairs.link4` in the core settings) and comes back after a tape switch
+  and a power cycle. With no saved row, nothing is linked, which is stock behaviour.
+- Linking while the even track is selected moves the selection to the odd track.
+- STEFAN's screen keeps its own track keys. The chord still links there, and T2 / T4 select their own track.
+
+## Playback
+
+- A linked pair plays through kennel's fast tape mix (the takeover in `screens/usbtrack.c`). The odd track goes to L
+  with the odd track's L gain. The even track goes to R with the odd track's R gain. The pair adds nothing else to
+  either side.
+- The odd track's volume, pan and mute rule the pair. Pan works as a balance, R246's own law: centred, both sides are
+  full. The even track's volume, pan and mute knobs do nothing while the pair is linked.
+- The fast path rounds a few LSB differently from R246's own mix. This applies to every track of the tape while any
+  pair is linked, as it does while a tape strip runs. With nothing linked, R246's path runs bit for bit as on
+  stereo-fx.
+- A tape strip still runs on each track of a pair with that track's own settings. A WIDTH stage on a linked track is
+  folded back to mono, (L + R) / 2, before the pair mix. The pair is already stereo, and for the strip's WIDTH the fold
+  gives the dry track.
+- STEFAN mixes a linked pair the same way. STEFAN's own per-track speed, loop, direction and stop stay per track, so
+  set both tracks of a pair alike. Muting the odd track in STEFAN mutes the pair.
+- USB track outs, FX2 aux sends and sidechain sources read each track as before: the odd track carries L and the even
+  track carries R.
+
+## Edits
+
+Every edit on one track of a linked pair is made on the other track with the same range, in the same command. Each
+track gets its own before and after edit events, so tape undo keeps both tracks in one undo step and undoes them
+together.
+
+| Edit | On the other track |
+|---|---|
+| Lift | R246's own lift of the same range, into the second half of the clipboard buffer. Its clips are cut to the range: a clip inside goes, and a clip across an end keeps its outside part when that part is at least R246's minimum clip length (0xDC8 samples). |
+| Drop | A clip row as R246 built the dropped one, and the pair lift's other side written over the same range. A mono clip from an unlinked track is written to both tracks, so it plays in the centre. |
+| Split, join (scissors, Shift + scissors) | R246's own call at the same position. |
+| Lift all, drop all, erase | Already on all four tracks. Nothing more. |
+| Tape undo's paste (tape + drop), merge (Shift + drop), bounce | Both tracks of the pair. Each track pastes or merges its own side of a pair lift. |
+| Reverse, varispeed, tape tricks | R246 has no reverse edit: direction and speed are the transport's, the same for every track. |
+
+- A pair lift holds 45 s a side (half of the 90 s clipboard, as a lift of all four holds 22.5 s a track). The lift
+  key refuses a longer clip on a linked pair with `linked lift: 45 s at most`. If a longer lift still reaches the
+  clipboard, only the selected track is lifted and the toast says `linked lift over 45 s: one side only`.
+- A pair lift dropped on the other side of the pair (STEFAN can select the even track) swaps its halves first, so the
+  left side always lands on the odd track.
+- Tape safety: the other track's file is written only by R246's lift (zeros over the range, as a stock lift of that
+  range writes) and by `op1_tape_restore` over the dropped range (the samples a stock drop of that side writes). Clip
+  rows go through R246's own pool calls. `pairs_edit_test.c` checks that no sample outside the edit's ranges changes.
+
+## Recording
+
+R246's take is mono. On a linked pair the take goes into the odd track, and the even track stays as it is. REC with
+the even track selected records the odd track. The take therefore plays on the left side only. Record a mono source
+unlinked, or drop it onto the pair afterwards: a mono drop on a pair writes both tracks.
+
+Live monitoring is unchanged. R246 adds the live instrument to tape L / R with the selected (odd) track's pan.
+
+### Why recording stays mono
+
+Stage C needs a record writer that puts L into the odd track and R into the even track at the same frames. The
+recorder is `tape_record_block` at L1 `0xFFA06334`, which is encrypted in the LDR (`r246-record-storage.md`, section
+1). STEFAN already replaces its two call sites (`0xFFA0217A`, `0xFFA02DCA`) at run time. Neither way to extend that
+route meets the tape-safety rule without the routine's plaintext:
+
+- **A C port for R246's own transport.** STEFAN's `tm_record` writes at STEFAN's heads, not at R246's transport. A port
+  for R246 must match the routine's positions under varispeed, reverse and loop wraps, its start and stop ramps (the
+  gain target `0xFF8029E0`, which quantized punch relies on), its skip of unloaded nodes, and its extent updates.
+  None of these can be checked against R246 here. A port that differs at a loop wrap or a tape end writes frames a
+  stock take would not.
+- **The stock routine twice a block,** once per track with the selected track swapped. The routine keeps state across
+  calls: the started flag `0x018C17D8`, the node `0x018C17EC`, the gain ramp, and possibly a position accumulator.
+  Only some of these addresses are known. A second call advances the hidden state again, so the right channel would
+  get a different fade, could miss a block at punch-out, and could be offset if the routine keeps its own position.
+
+The stereo source is settled. The candidates:
+
+| Source | Stereo | Feeds tape back into itself | Verdict |
+|---|---|---|---|
+| Master output (post master FX) | yes | yes: it holds the tape playback | no |
+| Instrument through the master FX, FX2 routing source "instrument" (`screens/fxroute.c`: out = mix + FX(inst) - inst) | yes | no: the FX runs on the instrument only | **chosen** |
+| Instrument with its tape strip / WIDTH | only on tracks, after the take | no | not a source: the strip runs on playback |
+| Line / mic / USB input | in RX frames only | no | folded to mono in L1 input code (`0xFF800CB4`) before kennel sees it |
+| Bounce of selected tracks | yes (`tr_out` with the mix gains) | only if a destination is a source | a separate feature: it needs the same writer |
+
+The FX2 "instrument" source already computes a stereo FX of the live instrument with no tape in it, and its "mono
+tape" output already writes the FX's mono sum into the bus R246 records. A "stereo tape" output would take that FX's
+L and R for the two tracks.
+
+### What an L1 dump on the unit gives
+
+`kennel/kn_l1rt.c` reads L1 through DTEST. A dev build can dump `0xFFA00000..0xFFA0C000` (48 KiB) from a running
+unit. That dump gives:
+
+1. The plaintext of `tape_record_block` and its callees: every state word it reads and writes. Then the stock routine
+   can run twice a block with that state saved and restored around the second call, so each track gets exactly a
+   stock take of its channel. That is the smallest change.
+2. Or an exact C port, checked sample for sample against the routine on the emulator before it writes a tape.
+3. The L1 input code around `0xFFA020C2..0xFFA02158`, where the line input is folded to mono. A stereo line input
+   capture point would follow from it.
+
+## Hardware test checklist
+
+Prepare a tape with a drum loop recorded on track 1 and a different sound (a chord) on track 2, both centred, and
+something on track 3. Listen on headphones.
+
+1. **Stock when unlinked.** Flash the build and play the tape.
+   - *Expected:* every track centred and as on stereo-fx. No bracket on the tape screen.
+2. **Link 1 + 2.** Tape screen: hold T1, press T2.
+   - *Expected:* toast `tracks 1+2 linked: stereo`, a bracket at the left of lanes 1 and 2. The drum loop is hard left,
+     the chord hard right. Track 3 stays centred.
+3. **Odd track rules the pair.** Mixer: turn track 1's volume, then its pan. Then turn track 2's volume and pan.
+   - *Expected:* track 1's volume changes both sides. Its pan moves the balance (hard left silences the chord). Track
+     2's knobs change nothing.
+4. **Select and mute.** Tape screen: press T2. Then Shift + T2.
+   - *Expected:* track 1 is selected. Shift + T2 mutes the pair (both sides silent). Shift + T2 again unmutes.
+5. **Lift and drop.** Put the playhead in the drum clip, press lift. Move the playhead to empty tape, press drop.
+   - *Expected:* both tracks' clips disappear at the old place and appear at the new one, drums left, chord right.
+6. **Undo.** Hold tape and press left once.
+   - *Expected:* the drop is undone on both tracks in one step. Press left again: the lift is undone on both.
+7. **Split and join.** Scissors in the middle of the pair's clip, then Shift + scissors at the same place.
+   - *Expected:* both lanes split, then both join.
+8. **Long lift refused.** Make a clip longer than 45 s on the linked pair and press lift on it.
+   - *Expected:* toast `linked lift: 45 s at most`, nothing lifted.
+9. **Mono drop on a pair.** Unlink 3 + 4, lift a clip on track 3, then drop it on the linked pair 1 + 2.
+   - *Expected:* the clip plays centred on the pair (both tracks).
+10. **Recording.** With 1 + 2 linked and T2 pressed (track 1 selected), record a few bars.
+    - *Expected:* the take lands on track 1 only and plays on the left. Track 2 is unchanged.
+11. **Per tape and power.** Switch to tape 2, then back to tape 1, then power-cycle.
+    - *Expected:* tape 2 shows no link. Tape 1's link and bracket return each time.
+12. **Width on a linked track.** Turn on a tape strip WIDTH on track 1 (stereo-fx's WIDTH stop) while 1 + 2 are linked.
+    - *Expected:* no change in the image: the width folds back to the dry track. Unlink: the width returns.
+13. **STEFAN.** Turn STEFAN on with 1 + 2 linked and play.
+    - *Expected:* drums left, chord right, as in step 2.
+14. **Stock firmware.** Flash stock or older hundekraft and play the tape.
+    - *Expected:* tracks 1 and 2 play as two centred mono tracks with the same audio as before.
+
+## What to listen for if it fails
+
+- **Linked, but both tracks still centred.** The fast path is not taken: `tp_link` stays 0 or `tp_on` / `tp_fast` stay
+  off. Read `tp_link` and `kn_tape_sblk` (it counts taken-over blocks).
+- **One side silent with the odd track's pan centred.** The even track's samples are not reaching R. Check
+  `kn_pair_gains` and the even track's clip (a lift may have left it without one).
+- **The pair jumps in level when linking.** Expected if the two tracks had different volumes: the odd track's volume
+  now rules both.
+- **After a drop the sides are swapped.** The pair lift's side bookkeeping (`pc_side` in `kennel/kn_tape.c`) is wrong.
+- **A lift or drop changed only one track of a linked pair.** The hook did not see the link (`kn_pair_link`) or the
+  clipboard was rewritten in between (a sampler copy shares the buffer). Check the toasts.
+- **Undo needs two presses for one pair edit.** The partner's before event came after the step closed.
+- **A crash screen on lift or drop.** A clip row R246 refused. Note the clip ranges and report them: every row goes
+  through R246's own add, which panics on a range it does not accept.
+- **Clicks while linked, none unlinked.** The fast path's rounding is not the cause (LSB only). Check CPU with
+  `tp_cyc / tp_nblk`.
+
+## Tests
+
+`tests/stereo/run.sh` builds and runs the host tests with the address and UB sanitizers. The two new ones:
+
+- `pairs_mix_test.c`: the pair mix against the 3.3.2 C mix with gains built from the rule above (every link mask,
+  random and edge gains, through `tp_resample` with a stereo insert), the even track's knobs ignored, the odd track's
+  mute, the keys (chord, redirect, Shift, off-screen, STEFAN) and the per-tape setting.
+- `pairs_edit_test.c`: a model of R246's clipboard service, clip pool and tape file. Lift, drop (both sides, mono on a
+  pair), split, join, the loop splits, the clip cut, the 45 s limit and its key, the clipboard sides, and REC on a pair.
+  Unlinked edits leave the other track byte for byte, and no edit writes outside its ranges.
+
+The stereo-fx tests run unchanged and still pass, so nothing linked stays bit-identical to stereo-fx.
