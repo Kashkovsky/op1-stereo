@@ -1132,6 +1132,7 @@ static void screens_load_body(void *table)
         if (du_scr[0]) { SCREEN_duprompt.init(du_scr); du_prompt_obj = du_scr; }
     }
     fr_load();                                                   /* FX2 routing: saved source / output / sends (default master) */
+    { extern void kn_pair_load(void); kn_pair_load(); }          /* linked track pairs of tape 1 (kennel/kn_pairs.c) */
     { extern void kn_cc_load(void); kn_cc_load(); }              /* CC channels / feedback (kennel/kn_ccmap.c) */
     if (fr_scr[2]) {                                             /* FX2 routing page (slot 0x30 on T2) */
         fr_scr[0] = (uint32_t)SVG_LOAD((void *)fr_scr[2]);

@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:-$(mktemp -d)}
 sdk="$root/ext/kennel/synth_sdk"
 flags="-O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined -DOP1_HOST -I $root/tests/stereo -I $sdk -I $sdk/plugins/strip"
-for t in usbtrack_stereo_test tape_width_test strip_width_page_test; do
+for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_test; do
     cc $flags "$root/tests/stereo/$t.c" -o "$out/$t"
     printf '%s: ' "$t"
     "$out/$t" | tail -1

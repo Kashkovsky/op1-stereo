@@ -30,6 +30,7 @@
 #include <stdint.h>
 #include "../kn_mem.h"
 #include "tm.h"
+#include "../kennel/kn_pairs.h"                                  /* linked track pairs: their gains */
 
 #define CHUNK      0x8000                                        /* samples */
 
@@ -77,8 +78,11 @@ extern volatile int16_t tm_g[8];                                 /* screens/usbt
 #define MODE       (*(volatile int32_t *)(X + 0x00))             /* 0 stop, 1 rec, 2 play, 3 wind */
 #define TSPEED     (*(volatile int32_t *)(X + 0x08))             /* 1x = 0x08000000; winding 0x40000000 = 8x */
 #define TPOS       (*(volatile int32_t *)(X + 0x14))             /* samples << 6 */
-#define GAIN_L(t)  (tm_g[t])
-#define GAIN_R(t)  (tm_g[4 + (t)])
+/* this block's gains: tm_g, with linked pairs' gains (kn_pairs.h kn_pair_gains; tm_block_body sets them per block).
+ * A pair follows its odd track's STEFAN mute too: the odd track muted, the even track's R gain is 0 */
+static int16_t tm_pg[8] kn_farbss;
+#define GAIN_L(t)  (tm_pg[t])
+#define GAIN_R(t)  (tm_pg[4 + (t)])
 
 typedef struct { int16_t *data; volatile int16_t t, chunk; volatile uint8_t state; volatile uint8_t gen; volatile uint8_t refresh; uint32_t used; } tm_slot;
 static tm_slot slot[TM_SLOTS_MAX] kn_farbss;                     /* state 0 free, 1 wanted, 2 loaded; refresh: loaded, reread
@@ -510,6 +514,11 @@ static void tm_block_body(void)
         tm_refresh_all();
     }
     tm_blocks++;
+    {
+        const uint8_t lk = (uint8_t)(kn_pair_link & 3);
+        kn_pair_gains(tm_pg, tm_g, lk);
+        for (int p = 0; p < 2; p++) if ((lk >> p & 1) && tm_tr[2 * p].mute) tm_pg[4 + 2 * p + 1] = 0;
+    }
     int32_t accL[64], accR[64];
     for (int i = 0; i < 64; i++) accL[i] = accR[i] = 0;
     split = kn_tape_mask & 15;                                   /* tape strips: these tracks sum after the insert */

@@ -9,6 +9,7 @@
 #include "../kn_mem.h"                 /* kn_audio_text */
 #include "../kennel/kn_src.h"            /* page 7's named sources (test build) */
 #include "../op1_bus.h"                 /* the tape-track insert */
+#include "../kennel/kn_pairs.h"          /* linked track pairs */
 
 #define TR_SRC   600
 #define TR_N     4
@@ -101,6 +102,7 @@ volatile int16_t tm_g[8] __attribute__((aligned(4))) kn_hot;   /* the tracks' ga
  * resampler, the track pass or the takeover. tp_cyc / tp_nblk = cycles a block. */
 volatile uint32_t tp_t0, tp_cyc, tp_nblk;
 volatile uint8_t tp_fast kn_hot;                          /* this block's takeover is the fast path (tp_mode 2, or a tape strip) */
+volatile uint8_t tp_link kn_hot;                          /* this block's linked pairs (kn_pairs.h): the fast path mixes them */
 
 /* ---- the tape-track insert (op1_bus.h: tape strips) ----
  * kn_tape_kw: the controls per track (seven words + ON), kept here so a plugin's page and the settings write them and
@@ -194,10 +196,13 @@ kn_audio_text void tp_decide(void)
     const uint8_t sm = kn_tape_fn ? (uint8_t)(kn_tape_want | kn_tape_busy | (mf ? kn_tape_fol : 0)) : 0;
     kn_tape_mask = sm;                                      /* the tape strips' tracks next block (takeover or STEFAN) */
 #ifndef OP1_HOST
-    const uint8_t strip = (uint8_t)(sm && !tm_live);         /* STEFAN live: tape/tm.c runs the insert on its heads */
+    const uint8_t lk = (uint8_t)(kn_pair_link & 3);         /* linked pairs: only kennel's mix can play them */
+    const uint8_t strip = (uint8_t)((sm || lk) && !tm_live);  /* STEFAN live: tape/tm.c runs the insert on its heads */
 #else
-    const uint8_t strip = sm;
+    const uint8_t lk = (uint8_t)(kn_pair_link & 3);
+    const uint8_t strip = (uint8_t)(sm || lk);
 #endif
+    tp_link = lk;
     tp_on = (uint8_t)((own && (m == 1 || m == 2)) || strip);
     tp_fast = (uint8_t)(strip || m == 2);
     tp_check = (uint8_t)(own && m == 3 && !strip);
@@ -394,15 +399,28 @@ static void tp_rs_lr(const int16_t *ba, const int16_t *bb, volatile int16_t *out
     tr_rs_pair(&j);
 }
 /* the fast path's sum: every track mono (st 0) as before; with stereo tracks (op1_bus.h) one pass per side, the same
- * kernel: L from the track outs, R from tr_r, where a mono track's samples are copied first */
+ * kernel: L from the track outs, R from tr_r, where a mono track's samples are copied first.
+ * Linked pairs (lk, kn_pairs.h): the same sum with the pairs' gains (kn_pair_gains). A track of a pair that the insert
+ * made stereo is first folded to mono, (L + R) / 2: the pair is already the stereo image (for the strip's WIDTH,
+ * L + R = 2x, so the fold is the dry track) */
 static int16_t tp_side[64];                                 /* the side a pass computes and drops */
-static void tp_mix(volatile int16_t *L, volatile int16_t *R, uint8_t st)
+static void tp_mix(volatile int16_t *L, volatile int16_t *R, uint8_t st, uint8_t lk)
 {
-    if (!st) { tp_mix_s(L, R, tm_g, tr_out[0]); return; }
+    const volatile int16_t *g = tm_g;
+    int16_t pg[8];
+    if (lk) {
+        const uint8_t fold = (uint8_t)(st & kn_pair_tracks(lk));
+        for (int t = 0; t < TR_N; t++)
+            if (fold >> t & 1) for (int n = 0; n < 64; n++) tr_out[t][n] = (int16_t)((tr_out[t][n] + tr_r[t][n]) >> 1);
+        st = (uint8_t)(st & ~fold);
+        kn_pair_gains(pg, tm_g, lk);
+        g = pg;
+    }
+    if (!st) { tp_mix_s(L, R, g, tr_out[0]); return; }
     for (int t = 0; t < TR_N; t++)
         if (!(st >> t & 1)) for (int n = 0; n < 64; n++) tr_r[t][n] = tr_out[t][n];
-    tp_mix_s(L, tp_side, tm_g, tr_out[0]);
-    tp_mix_s(tp_side, R, tm_g, tr_r[0]);
+    tp_mix_s(L, tp_side, g, tr_out[0]);
+    tp_mix_s(tp_side, R, g, tr_r[0]);
 }
 /* The fast path's insertion point for per-track processing (the tape strips, kn_tape_run): the four track outs (pre
  * fader, 64 samples each, at 44.1 kHz after R246's resampler) after the gather and before the gains and the sum,
@@ -411,7 +429,7 @@ int32_t tp_resample(int32_t pos, int32_t inc, const int16_t *gain_inc)   /* -> p
 {
     if (tp_fast) {
         tp_gather(pos, inc, gain_inc, 0, 0);
-        tp_mix(TP_L, TP_R, kn_tape_run(tr_out, tm_g, 0));
+        tp_mix(TP_L, TP_R, kn_tape_run(tr_out, tm_g, 0), tp_link);
     } else {
         tp_gather(pos, inc, gain_inc, GB_A, GB_B);
         tp_rs_lr(GB_A, GB_B, TP_L, TP_R, pos, inc, gain_inc);

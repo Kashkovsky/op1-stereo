@@ -33,6 +33,7 @@
 #include "../op1_feature_tape.h"
 #include "../kn_mem.h"
 #include "kn_src.h"                                  /* page 7's named sources (test build) */
+#include "kn_pairs.h"                                /* linked track pairs */
 #ifdef OP1_HOST
 void kn_event(int id, int32_t arg);                  /* the test's */
 #define kn_features_tick()
@@ -846,6 +847,7 @@ void tm_screen_draw(void *scr, int dt)
     STOCK_DRAW(scr, dt);
     tm_scr = scr;
     kn_tape_draw_hooks();
+    kn_pair_draw();                                   /* linked track pairs (kennel/kn_pairs.c) */
 }
 
 void fast_tape_erase(void)
@@ -899,7 +901,7 @@ int kn_tape_key(int code, int pressed, int tape_screen)
 {
     for (int i = 0; i < n_hooks; i++)
         if (hooks[i]->key && hooks[i]->key(code, pressed, tape_screen)) return 1;
-    return 0;
+    return kn_pair_key(code, pressed, tape_screen);   /* linked track pairs (kennel/kn_pairs.c) */
 }
 
 int kn_tape_knob(int knob, int delta, int tape_screen)
