@@ -11,6 +11,8 @@
  *     dearest block, ~30k cold cycles);
  *   - steady, silent input and the filters' states at exact zero: the output would be the input (zeros), skipped;
  *   - else cs_block (the bus strip's DSP: stages, glides, fades, ON / OFF).
+ * Then the stereo stage (tw_dsp.h, op1-stereo cores: bank.stereo) on every track in the mask whatever the strip did:
+ * a track ON with a width, or still fading its width out, writes L and R and is stereo this block (muted: reset).
  * Returns the tracks still running (the core keeps them in its mask for a fade out or a glide back to flat).
  * Modulation: tracks with the follow bit (word 7 OP1_TAPE_FOLLOW) add the master LFO's offsets (b->mod, 0 while it
  * publishes none); the core keeps such a track in the mask while the LFO runs, flat or not.
@@ -18,6 +20,7 @@
 #ifndef TS_DSP_H
 #define TS_DSP_H
 #include "cs_dsp.h"
+#include "tw_dsp.h"
 #include "../../op1_bus.h"
 
 #ifndef TS_MAX
@@ -27,6 +30,8 @@
 #endif
 typedef struct {
     cs_state st[OP1_TAPE_NTRK];
+    tw_state tw[OP1_TAPE_NTRK];         /* the stereo stage per track */
+    uint8_t stereo;                     /* the core has stereo tape tracks (op1_tape_stereo): the block has tr_r */
     int16_t lmod[CS_NP];                /* the master LFO's offsets last block (0 without): the page's curve */
     uint8_t rr;                         /* the track whose coefficient turn comes first next block */
     uint32_t nproc[OP1_TAPE_NTRK];      /* blocks cs_block ran per track (emulator checks) */
@@ -64,27 +69,37 @@ static CS_SMALL uint8_t ts_block(ts_bank *k, const op1_tape_blk *b)
         if (!(b->mask & bit)) continue;
         cs_state *s = &k->st[t];
         uint16_t tgt[CS_NP];
-        const int on = b->kw[t][7] & OP1_TAPE_ON;
+        const uint16_t w7 = b->kw[t][7];
+        const int on = w7 & OP1_TAPE_ON, muted = !b->outs && !b->g[t] && !b->g[4 + t];
         ts_tgt(b, t, tgt);
-        if (!s->run && (!on || ts_flat(tgt))) { s->valid = 0; continue; }
-        if (!b->outs && !b->g[t] && !b->g[4 + t]) { if (s->run | s->valid) cs_reset(s); k->nskip++; continue; }
-        if (!s->run) {                                     /* a start: one a block, and at most TS_MAX running */
-            if (started || running >= TS_MAX) { busy |= bit; k->nskip++; continue; }
-            started = 1; running++;
+        if (!s->run && (!on || ts_flat(tgt))) s->valid = 0;
+        else if (muted) { if (s->run | s->valid) cs_reset(s); k->nskip++; }
+        else if (!s->run && (started || running >= TS_MAX)) { busy |= bit; k->nskip++; }   /* a start: one a block, and
+                                                             * at most TS_MAX running */
+        else {
+            if (!s->run) { started = 1; running++; }
+            int moved = 0;
+            if (s->steady) {
+                moved = s->pend;
+                for (int c = 0; c < CS_NP; c++) moved |= tgt[c] != s->sp[c];
+            }
+            /* steady, silent and nothing to retarget: skipped. A moved target is not (a silent track whose strip was
+             * just switched OFF must run on to glide back to flat and stop, or the core keeps its takeover path) */
+            if (s->run && s->steady && on && !moved && ts_silent(s, b->tr[t])) { busy |= bit; k->nskip++; }
+            else {
+                s->hold = 1;
+                if (turn == 0xFF && moved) { turn = (uint8_t)t; s->hold = 0; }
+                cs_block(s, b->tr[t], tgt, on);
+                k->nproc[t]++;
+                if (s->run) busy |= bit;
+            }
         }
-        int moved = 0;
-        if (s->steady) {
-            moved = s->pend;
-            for (int c = 0; c < CS_NP; c++) moved |= tgt[c] != s->sp[c];
+        if (!k->stereo) continue;
+        if (muted) tw_reset(&k->tw[t]);
+        else if (tw_block(&k->tw[t], b->tr[t], b->tr_r[t], on ? tw_width(w7) : 0, tw_delay(tw_pos(w7)))) {
+            *b->stereo |= bit;
+            busy |= bit;
         }
-        /* steady, silent and nothing to retarget: skipped. A moved target is not (a silent track whose strip was just
-         * switched OFF must run on to glide back to flat and stop, or the core keeps its takeover path) */
-        if (s->run && s->steady && on && !moved && ts_silent(s, b->tr[t])) { busy |= bit; k->nskip++; continue; }
-        s->hold = 1;
-        if (turn == 0xFF && moved) { turn = (uint8_t)t; s->hold = 0; }
-        cs_block(s, b->tr[t], tgt, on);
-        k->nproc[t]++;
-        if (s->run) busy |= bit;
     }
     if (turn != 0xFF) k->rr = (uint8_t)((turn + 1) & 3);
     return busy;
