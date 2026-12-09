@@ -1,0 +1,29 @@
+{
+ "size": [
+  320,
+  160
+ ],
+ "scale": 1.0,
+ "palette": [
+  {
+   "color": "#FF3A5D",
+   "width": 1.5,
+   "pixels": 2556
+  },
+  {
+   "color": "#4D9EFF",
+   "width": 1.5,
+   "pixels": 992
+  },
+  {
+   "color": "#00ED95",
+   "width": 1.5,
+   "pixels": 1052
+  },
+  {
+   "color": "#FFFFFF",
+   "width": 1.55,
+   "pixels": 988
+  }
+ ]
+}

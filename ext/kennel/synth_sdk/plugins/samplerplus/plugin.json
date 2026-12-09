@@ -1,0 +1,17 @@
+{
+  "name": "samplerplus",
+  "kind": "feature",
+  "symbol": "FEATURE_samplerplus",
+  "sources": [
+    "samplerplus_feature.c",
+    "../../samplerplus/sp_fw.c",
+    "../../samplerplus/sp_ui.c",
+    "../../samplerplus/sp_plus.c",
+    "../../samplerplus/sp_voice.c"
+  ],
+  "loadable": true,
+  "author": "pcppcp; native kennel registration by Hundekraft",
+  "claims": [
+    "sampler:synth"
+  ]
+}

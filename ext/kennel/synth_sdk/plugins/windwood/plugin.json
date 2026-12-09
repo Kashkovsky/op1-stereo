@@ -1,0 +1,36 @@
+{
+  "name": "windwood",
+  "author": "nvmsocool",
+  "kind": "synth",
+  "symbol": "ENGINE_reedophone",
+  "loadable": true,
+  "claims": [],
+  "sources": [
+    "ww_rate.c",
+    "reedscr.c"
+  ],
+  "screen": {
+    "svg": "reedscr.svg",
+    "symbol": "SCREEN_reedscr"
+  },
+  "defaults": [
+    26214,
+    16384,
+    16384,
+    8192
+  ],
+  "cost": {
+    "voice": 20232,
+    "start": 4188
+  },
+  "cost_stalls": {
+    "voice": [
+      21868,
+      27152
+    ],
+    "start": [
+      5398,
+      6538
+    ]
+  }
+}

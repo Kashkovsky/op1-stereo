@@ -1,0 +1,39 @@
+{
+  "name": "outatime",
+  "kind": "synth",
+  "symbol": "ENGINE_outatime",
+  "sources": [
+    "outatime.c",
+    "outatime_screen.c",
+    "ota_dsp.c",
+    "ota_kern.S"
+  ],
+  "defaults": [
+    16549,
+    6620,
+    8274,
+    11584
+  ],
+  "screen": {
+    "svg": "outatime.svg",
+    "symbol": "SCREEN_outatime"
+  },
+  "loadable": true,
+  "sum_block": true,
+  "claims": [],
+  "author": "Hundekraft, kennel port of GPL-3.0 code (PROVENANCE.md)",
+  "cost": {
+    "voice": 9054,
+    "start": 570
+  },
+  "cost_stalls": {
+    "voice": [
+      9411,
+      12020
+    ],
+    "start": [
+      850,
+      1314
+    ]
+  }
+}

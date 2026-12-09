@@ -1,0 +1,25 @@
+{
+  "name": "mixtur",
+  "kind": "synth",
+  "order": 8,
+  "symbol": "ENGINE_mixtur",
+  "loadable": true,
+  "sources": [
+    "mixtur.c",
+    "mixtur_dsp.S"
+  ],
+  "defaults": [
+    768,
+    1280,
+    1792,
+    2816
+  ],
+  "screen": {
+    "svg": "mixtur.svg",
+    "symbol": "SCREEN_mixtur"
+  },
+  "cost": {
+    "voice": 9112,
+    "start": 731
+  }
+}

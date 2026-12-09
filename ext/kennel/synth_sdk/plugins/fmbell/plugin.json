@@ -1,0 +1,24 @@
+{
+  "name": "fmbell",
+  "kind": "synth",
+  "order": 2,
+  "symbol": "ENGINE_fmbell",
+  "loadable": true,
+  "sources": [
+    "fmbell.c"
+  ],
+  "defaults": [
+    10496,
+    16000,
+    8000,
+    0
+  ],
+  "screen": {
+    "svg": "fmbell.svg",
+    "symbol": "SCREEN_fmbell"
+  },
+  "cost": {
+    "voice": 3564,
+    "start": 23
+  }
+}

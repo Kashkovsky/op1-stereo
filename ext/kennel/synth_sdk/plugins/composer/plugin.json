@@ -1,0 +1,6 @@
+{
+ "name":"composer","kind":"feature","symbol":"FEATURE_composer","loadable":true,
+ "sources":["composer.c","composer_model.c","composer_styles.c","composer_drums.c"],"claims":[],"sequencer":true,
+ "screen":{"svg":"composer.svg","symbol":"SCREEN_composer"},
+ "author":"Hundekraft","version":"1"
+}

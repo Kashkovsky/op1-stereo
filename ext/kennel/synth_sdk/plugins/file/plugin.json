@@ -1,0 +1,8 @@
+{
+  "name": "file",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_file",
+  "sources": ["file_feature.c"],
+  "loadable": true,
+  "claims": ["view:com"]
+}

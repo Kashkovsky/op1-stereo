@@ -1,0 +1,46 @@
+{
+  "name": "plate",
+  "kind": "fx",
+  "symbol": "FX_plate",
+  "stereo": true,
+  "sources": [
+    "plate.c",
+    "plate_dsp.c",
+    "newplate_dsp.c",
+    "newplate_kernc.c",
+    "newplate_kern.S",
+    "plate_screen.c"
+  ],
+  "defaults": [
+    16384,
+    19661,
+    10747,
+    6620
+  ],
+  "page2_defaults": [
+    19660,
+    9830,
+    128
+  ],
+  "screen": {
+    "svg": "plate.svg",
+    "symbol": "SCREEN_plate"
+  },
+  "loadable": true,
+  "claims": [],
+  "author": "Maiko (CLASSIC); the new plate after another creator's plate reverb; kennel ports by Hundekraft",
+  "cost": {
+    "call": 56554,
+    "init": 18203
+  },
+  "cost_stalls": {
+    "call": [
+      81618,
+      90799
+    ],
+    "init": [
+      54704,
+      54704
+    ]
+  }
+}

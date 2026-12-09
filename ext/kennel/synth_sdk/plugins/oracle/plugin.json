@@ -1,0 +1,8 @@
+{
+  "name": "oracle",
+  "kind": "feature",
+  "symbol": "FEATURE_oracle",
+  "loadable": true,
+  "sources": ["oracle_feature.c"],
+  "claims": []
+}

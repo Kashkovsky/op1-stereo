@@ -1,0 +1,19 @@
+{
+  "name": "grids",
+  "author": "pcppcp; original Grids by Emilie Gillet (Mutable Instruments)",
+  "kind": "feature",
+  "symbol": "FEATURE_grids",
+  "loadable": true,
+  "sequencer": true,
+  "claims": [],
+  "sources": [
+    "grids_feature.c",
+    "../../grids/gr_fw.c",
+    "../../grids/gr_ui.c",
+    "../../grids/gr_core.c"
+  ],
+  "screen": {
+    "svg": "gridsseq.svg",
+    "symbol": "SCREEN_grids"
+  }
+}

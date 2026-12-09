@@ -1,0 +1,29 @@
+{
+  "name": "tape",
+  "kind": "fx",
+  "order": 1,
+  "symbol": "FX_tape",
+  "loadable": true,
+  "sources": [
+    "tape.c"
+  ],
+  "defaults": [
+    12000,
+    8274,
+    12000,
+    3310
+  ],
+  "page2_defaults": [
+    3276,
+    16384,
+    1638
+  ],
+  "screen": {
+    "svg": "tapeecho.svg",
+    "symbol": "SCREEN_tape"
+  },
+  "cost": {
+    "call": 17421,
+    "init": 13013
+  }
+}

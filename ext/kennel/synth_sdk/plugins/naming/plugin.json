@@ -1,0 +1,8 @@
+{
+  "name": "naming",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_naming",
+  "sources": ["naming_feature.c"],
+  "loadable": true,
+  "claims": ["snapshot.save", "key:browser:white", "key:browser:shift+white"]
+}

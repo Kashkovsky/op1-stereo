@@ -1,0 +1,34 @@
+{
+  "name": "dddd",
+  "kind": "synth",
+  "symbol": "ENGINE_dddd",
+  "sources": [
+    "dddd.c",
+    "dd_core.c"
+  ],
+  "defaults": [
+    0,
+    24000,
+    20000,
+    8000
+  ],
+  "coarse": [
+    0
+  ],
+  "loadable": true,
+  "claims": [],
+  "author": "pcppcp",
+  "screen": {
+    "svg": "dddd.svg",
+    "symbol": "SCREEN_dddd"
+  },
+  "source_cflags": {
+    "dd_core.c": [
+      "-O3"
+    ]
+  },
+  "cost": {
+    "voice": 7516,
+    "start": 857
+  }
+}

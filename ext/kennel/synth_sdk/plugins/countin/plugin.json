@@ -1,0 +1,8 @@
+{
+  "name": "countin",
+  "kind": "feature",
+  "symbol": "FEATURE_countin",
+  "loadable": true,
+  "sources": ["countin_feature.c"],
+  "claims": ["tape.metro"]
+}

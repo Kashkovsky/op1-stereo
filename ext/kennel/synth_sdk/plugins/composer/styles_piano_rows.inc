@@ -1,0 +1,7 @@
+    /* piano group, 2026-11-14 (indexes 37..42): the arp role is the left hand's figure; parts a style lacks are skipped; no bass part in any of them (owner 2026-11-14: the left hand carries it) */
+    STYLE_P("ragtime", 100, 0, M_ION, 50, rt, "x...x...x...x...", ARP_UP, 74, 31, 60, 80, 70, 70, 60, 1, 0, 20, 2, 0, 45, 0, 15, 0, 0, "AABBACCBB", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_STRIDE, 0, 0),
+    STYLE_P("boogie-woogie", 120, 7, M_MIX, 56, bw, "x..xx..xx..xx..x", ARP_UP, 76, 31, 64, 75, 85, 85, 45, 2, 0, 10, 2, 0, 30, 20, 15, 0, 0, "AABABCB", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_BOOGIE, 0, "boogie"),
+    STYLE_P("nocturne", 66, 3, M_ION, 50, nc, "x.x.x.x.x.x.x.x.", ARP_UP, 76, 31, 60, 100, 100, 170, 80, 2, 0, 35, 3, 10, 10, 0, 10, 0, 0, "AABACA", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_BROKEN, 0, 0),
+    STYLE_P("impressionist", 60, 2, M_LYD, 50, im, "x.x.x.x.x.x.x.x.", ARP_UP, 76, 31, 62, 100, 100, 160, 100, 4, 1, 20, 3, 0, 15, 0, 0, 0, 0, "ABACA", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_BROKEN, 1, "impression"),
+    STYLE_P("neo-classical", 72, 9, M_AEO, 50, ne, "x.x.x.x.x.x.x.x.", ARP_UP, 74, 33, 62, 95, 100, 130, 100, 1, 0, 0, 1, 0, 20, 0, 0, 0, 0, "AABBCBB", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_BROKEN, 0, "neoclassic"),
+    STYLE_P("montuno", 95, 0, M_ION, 50, mo, "x.xx.x.x.xx.x.x.", ARP_UP, 74, 31, 60, 80, 80, 60, 70, 1, 0, 30, 2, 0, 40, 0, 15, 0, 0, "AABBCBB", 0, 0, CM_NO(CM_BASS) | CM_NO(CM_CHORDS), FIG_MONTUNO, 0, 0),

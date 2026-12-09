@@ -1,0 +1,8 @@
+{
+  "name": "settings",
+  "kind": "feature",
+  "symbol": "FEATURE_settings",
+  "builtin": "compiled in: the T3 page is the only place on the device to set count-in and the features' on / off switches (op1_switch); a missing or switched-off file must not take those away",
+  "sources": ["settings_feature.c"],
+  "claims": ["page:t3"]
+}

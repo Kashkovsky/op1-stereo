@@ -1,0 +1,9 @@
+# test.input: the bridge's native check of the 4.2 kit's input services (kennel's synth_sdk/opus/test/inputtest):
+# a line-input handler that measures the two sides and can drop them, and a drum-key selector on shift + sequencer.
+opmod     1
+id        test.input
+name      Input test
+author    hundekraft
+version   1.0.0
+core      2.58
+adds      line input meter and drum key selector (tests)

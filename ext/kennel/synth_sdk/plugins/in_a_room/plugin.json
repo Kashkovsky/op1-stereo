@@ -1,0 +1,29 @@
+{
+  "name": "in_a_room",
+  "kind": "fx",
+  "order": 7,
+  "symbol": "FX_sitting",
+  "loadable": true,
+  "sources": [
+    "sitting.c"
+  ],
+  "defaults": [
+    28900,
+    28416,
+    13000,
+    11584
+  ],
+  "page2_defaults": [
+    8100,
+    6000,
+    0
+  ],
+  "screen": {
+    "svg": "lucierroom.svg",
+    "symbol": "SCREEN_sitting"
+  },
+  "cost": {
+    "call": 9852,
+    "init": 9805
+  }
+}

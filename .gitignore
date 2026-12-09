@@ -1,0 +1,6 @@
+build/
+firmware/
+toolchain/
+__pycache__/
+*.pyc
+ext/kennel/synth_sdk/display/fxgeneric.svg

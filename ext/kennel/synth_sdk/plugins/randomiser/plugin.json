@@ -1,0 +1,82 @@
+{
+  "name": "randomiser",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_randomiser",
+  "sources": [
+    "rn_fw.c",
+    "rn_core.c",
+    "rn_draw.c"
+  ],
+  "loadable": true,
+  "author": "Lewis-Clayton, pcppcp; kennel port by Hundekraft",
+  "claims": [
+    "key:synth:shift+drop",
+    "key:synth:shift+lift"
+  ],
+  "settings": [
+    {
+      "id": "synth",
+      "label": "SYNTH",
+      "type": "onoff",
+      "key": "scope",
+      "mask": 1,
+      "default": 1,
+      "help": "Shift + drop changes the engine's knobs"
+    },
+    {
+      "id": "env",
+      "label": "ENV",
+      "type": "onoff",
+      "key": "scope",
+      "mask": 2,
+      "default": 1,
+      "help": "Shift + drop changes the envelope"
+    },
+    {
+      "id": "lfo",
+      "label": "LFO",
+      "type": "choice",
+      "key": "scope",
+      "mask": 20,
+      "default": 4,
+      "choices": [
+        {
+          "label": "OFF",
+          "value": 0
+        },
+        {
+          "label": "KEEP TYPE",
+          "value": 20
+        },
+        {
+          "label": "NEW TYPE",
+          "value": 4
+        }
+      ],
+      "help": "What Shift + drop does to the LFO: nothing, new values for the same LFO, or a new LFO"
+    },
+    {
+      "id": "fx",
+      "label": "FX",
+      "type": "choice",
+      "key": "scope",
+      "mask": 40,
+      "default": 8,
+      "choices": [
+        {
+          "label": "OFF",
+          "value": 0
+        },
+        {
+          "label": "KEEP TYPE",
+          "value": 40
+        },
+        {
+          "label": "NEW TYPE",
+          "value": 8
+        }
+      ],
+      "help": "What Shift + drop does to the FX: nothing, new values for the same effect, or a new effect"
+    }
+  ]
+}

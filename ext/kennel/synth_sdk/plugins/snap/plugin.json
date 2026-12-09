@@ -1,0 +1,36 @@
+{
+  "name": "snap",
+  "author": "Hundekraft",
+  "version": "1",
+  "kind": "synth",
+  "symbol": "ENGINE_snap",
+  "sources": [
+    "snap.c",
+    "snap_kernel.S"
+  ],
+  "include_dirs": [
+    "."
+  ],
+  "defaults": [
+    3000,
+    16384,
+    16384,
+    16384
+  ],
+  "input_engine": true,
+  "screen": {
+    "svg": "snap.svg",
+    "symbol": "SCREEN_snap"
+  },
+  "loadable": true,
+  "claims": [],
+  "source_cflags": {
+    "snap.c": [
+      "-O3"
+    ]
+  },
+  "cost": {
+    "voice": 11014,
+    "start": 0
+  }
+}

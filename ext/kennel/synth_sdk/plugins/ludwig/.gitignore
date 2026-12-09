@@ -1,0 +1,4 @@
+# generated previews and reports (art/check.py)
+art/preview_*.png
+art/compare.png
+art/compare.json

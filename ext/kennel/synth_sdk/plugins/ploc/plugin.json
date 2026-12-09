@@ -1,0 +1,33 @@
+{
+  "name": "ploc",
+  "kind": "synth",
+  "loadable": true,
+  "symbol": "ENGINE_ploc",
+  "sources": [
+    "ploc.c",
+    "screen.c",
+    "screen_legacy.c"
+  ],
+  "defaults": [
+    16384,
+    12000,
+    5000,
+    0
+  ],
+  "page2_defaults": [
+    25923,
+    13604,
+    774
+  ],
+  "claims": [],
+  "screen": {
+    "svg": "ploc.svg",
+    "symbol": "SCREEN_ploc"
+  },
+  "author": "Nicolas Franck Pauly",
+  "version": "0.6.2",
+  "cost": {
+    "voice": 22688,
+    "start": 10160
+  }
+}

@@ -1,0 +1,5 @@
+    STYLE_P("cinematic", 90, 2, M_AEO, 50, ci, "xxxxxxxxxxxxxxxx", ARP_UP, 72, 31, 60, 100, 90, 70, 100, 2, 0, 10, 3, 20, 25, 0, 5, 0, 0, "ABABCB", 0, 0, 0, FIG_TREMOLO, 0, 0),
+    STYLE("chiptune", 140, 0, M_ION, 50, ch, "xxxxxxxxxxxxxxxx", ARP_UP, 79, 36, 64, 65, 60, 45, 70, 0, 0, 10, 3, 80, 5, 0, 0, 0, 0, "AABABCBB", 0),
+    STYLE("darksynth", 110, 4, M_PHR, 50, ds, "xxxxxxxxxxxxxxxx", ARP_PUMP, 70, 28, 58, 80, 85, 55, 90, 1, 0, 5, 2, 25, 10, 5, 15, 0, 0, "AABABCB", CM_DROP | CM_BREAK),
+    STYLE("vaporwave", 78, 3, M_ION, 60, vw, "x..x..x.x..x..x.", ARP_ALBERTI, 74, 31, 62, 90, 80, 50, 90, 4, 1, 35, 1, 5, 20, 15, 30, 10, 1, "AABA", 0),
+    STYLE_P("film noir", 72, 0, M_AEO, 60, fn, "x...x...x...x...", ARP_UPDOWN, 69, 31, 60, 95, 80, 50, 95, 3, 1, 25, 2, 0, 15, 10, 30, 5, 0, "AABA", 0, 0, CM_NO(CM_ARP), FIG_ARP, 0, 0),

@@ -1,0 +1,40 @@
+{
+  "release": {
+    "id": "f2ee565d2711a1f4",
+    "product": {
+      "name": "hundekraft",
+      "version": "3.3.2",
+      "label": "hundekraft 3.3.2",
+      "slug": "hundekraft-3.3.2"
+    },
+    "op1r_commit": "6b77bf3fe2a0a006dc79750b34c03c9ba8d8fe01",
+    "experimental": true,
+    "compiler": "bfin-elf-gcc (GCC) 13.3.0"
+  },
+  "variants": {
+    "200000000000007ff": {
+      "sha256": "e6592cd51864c3ed0e06c1430a7ef6f2fd457cb9d37883b72902f8f3a06626c1",
+      "config": {
+        "schema": 1,
+        "base": "kennel30-plugins",
+        "synths": [
+          "wavetable",
+          "taffy",
+          "pew",
+          "elg"
+        ],
+        "effects": [
+          "washer",
+          "snowglobe"
+        ],
+        "utilities": [
+          "file",
+          "scale",
+          "naming",
+          "undo"
+        ],
+        "preset_cap": 1024
+      }
+    }
+  }
+}

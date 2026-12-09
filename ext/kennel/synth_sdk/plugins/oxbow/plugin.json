@@ -1,0 +1,39 @@
+{
+  "name": "oxbow",
+  "kind": "synth",
+  "symbol": "ENGINE_oxbow",
+  "sources": [
+    "oxbow.c",
+    "obv_dsp.S"
+  ],
+  "defaults": [
+    17000,
+    13653,
+    19000,
+    12000
+  ],
+  "screen": {
+    "svg": "oxbow.svg",
+    "symbol": "SCREEN_oxbow"
+  },
+  "loadable": true,
+  "claims": [],
+  "author": "zvenson, hundekraft",
+  "cflags": [
+    "-O3"
+  ],
+  "cost": {
+    "voice": 16581,
+    "start": 3303
+  },
+  "cost_stalls": {
+    "voice": [
+      16394,
+      19998
+    ],
+    "start": [
+      4030,
+      5184
+    ]
+  }
+}

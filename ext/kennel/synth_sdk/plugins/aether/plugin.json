@@ -1,0 +1,35 @@
+{
+  "name": "aether",
+  "author": "pcppcp",
+  "kind": "synth",
+  "order": 10,
+  "symbol": "ENGINE_aether",
+  "sources": [
+    "aether.c"
+  ],
+  "defaults": [
+    15671,
+    11469,
+    16384,
+    32767
+  ],
+  "screen": {
+    "svg": "aether.svg",
+    "symbol": "SCREEN_aether"
+  },
+  "loadable": true,
+  "cost": {
+    "voice": 11721,
+    "start": 271
+  },
+  "cost_stalls": {
+    "voice": [
+      11753,
+      13709
+    ],
+    "start": [
+      264,
+      827
+    ]
+  }
+}

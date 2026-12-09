@@ -1,0 +1,30 @@
+{
+  "name": "clouds",
+  "kind": "fx",
+  "order": 2,
+  "symbol": "FX_clouds",
+  "loadable": true,
+  "sources": [
+    "clouds.c",
+    "clouds_dsp.S"
+  ],
+  "defaults": [
+    16384,
+    16384,
+    24576,
+    16384
+  ],
+  "page2_defaults": [
+    16384,
+    8274,
+    0
+  ],
+  "screen": {
+    "svg": "cloudsfx.svg",
+    "symbol": "SCREEN_cloudsfx"
+  },
+  "cost": {
+    "call": 36120,
+    "init": 60432
+  }
+}

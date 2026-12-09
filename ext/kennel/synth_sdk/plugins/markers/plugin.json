@@ -1,0 +1,8 @@
+{
+  "name": "markers",
+  "kind": "feature",
+  "symbol": "FEATURE_markers",
+  "loadable": true,
+  "sources": ["markers_feature.c"],
+  "claims": []
+}

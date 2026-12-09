@@ -1,0 +1,25 @@
+{
+  "name": "arc",
+  "kind": "synth",
+  "order": 9,
+  "symbol": "ENGINE_arc",
+  "loadable": true,
+  "sources": [
+    "arc.c",
+    "arc_dsp.S"
+  ],
+  "defaults": [
+    12000,
+    6000,
+    5000,
+    9000
+  ],
+  "screen": {
+    "svg": "duddell.svg",
+    "symbol": "SCREEN_arc"
+  },
+  "cost": {
+    "voice": 21171,
+    "start": 9733
+  }
+}

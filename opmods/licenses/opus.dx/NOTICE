@@ -1,0 +1,7 @@
+opus.dx contains code derived from Music Synthesizer for Android
+(https://github.com/google/music-synthesizer-for-android), Copyright 2012 Google Inc., licensed under the Apache
+License, Version 2.0 (the LICENSE file in this folder). dx_core.c and dx_core.h are changed from its dx7note.cc,
+env.cc, pitchenv.cc, lfo.cc, fm_core.cc, fm_op_kernel.cc and patch.cc, as dx_core.c's header says; the
+feedback loops of algorithms 4 and 6 (op_loop) are Opus's own.
+
+opus.dx's own voices (dx_voices.h, make_voices.py) are Opus's designs; no Yamaha data is included.

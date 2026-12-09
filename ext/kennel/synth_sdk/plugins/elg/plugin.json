@@ -1,0 +1,35 @@
+{
+  "name": "elg",
+  "kind": "synth",
+  "order": 7,
+  "symbol": "ENGINE_elg",
+  "sources": [
+    "elg_plugin.c",
+    "elg_src_elg.c",
+    "elg_src_screen.c",
+    "elg_dsp.S",
+    "elg2_dsp.S"
+  ],
+  "defaults": [
+    16384,
+    11000,
+    13000,
+    9800
+  ],
+  "page2_defaults": [
+    8937,
+    13000,
+    257
+  ],
+  "screen": {
+    "svg": "elg.svg",
+    "symbol": "SCREEN_elg"
+  },
+  "loadable": true,
+  "claims": [],
+  "author": "hundekraft",
+  "cost": {
+    "voice": 16609,
+    "start": 192
+  }
+}

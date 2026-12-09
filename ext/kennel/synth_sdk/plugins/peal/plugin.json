@@ -1,0 +1,8 @@
+{
+  "name": "peal",
+  "kind": "feature",
+  "symbol": "FEATURE_peal",
+  "loadable": true,
+  "sources": ["peal_feature.c"],
+  "claims": []
+}

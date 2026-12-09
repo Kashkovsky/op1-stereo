@@ -1,0 +1,10 @@
+{
+  "name": "latch",
+  "kind": "feature",
+  "symbol": "FEATURE_latch",
+  "loadable": true,
+  "sources": ["latch.c"],
+  "claims": ["key:synth:t2+orange", "key:synth:shift+t2+green"],
+  "author": "Hundekraft",
+  "version": "1"
+}

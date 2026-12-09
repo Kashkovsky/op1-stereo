@@ -1,0 +1,8 @@
+{
+  "name": "euclid",
+  "kind": "feature",
+  "symbol": "FEATURE_euclid",
+  "loadable": true,
+  "sources": ["euclid_feature.c"],
+  "claims": []
+}

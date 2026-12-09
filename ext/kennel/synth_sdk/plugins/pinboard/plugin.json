@@ -1,0 +1,45 @@
+{
+  "name": "pinboard",
+  "kind": "synth",
+  "symbol": "ENGINE_pinboard",
+  "sources": [
+    "pinboard.c",
+    "pinboard_kern.S",
+    "pinboard_screen.c",
+    "pinboard_edit.c"
+  ],
+  "defaults": [
+    8192,
+    20000,
+    8192,
+    0
+  ],
+  "screen": {
+    "svg": "pinboard.svg",
+    "symbol": "SCREEN_pinboard"
+  },
+  "own_envelope": true,
+  "t2_page": true,
+  "engine_input": true,
+  "loadable": true,
+  "claims": [],
+  "author": "hundekraft",
+  "cflags": [
+    "-O2",
+    "-fno-tree-loop-distribute-patterns"
+  ],
+  "cost": {
+    "voice": 17362,
+    "start": 606
+  },
+  "cost_stalls": {
+    "voice": [
+      18859,
+      23363
+    ],
+    "start": [
+      851,
+      1674
+    ]
+  }
+}

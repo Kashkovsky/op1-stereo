@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "base": "kennel30-plugins",
+  "synths": ["wavetable", "taffy", "pew", "elg"],
+  "effects": ["washer", "snowglobe"],
+  "preset_cap": 300
+}

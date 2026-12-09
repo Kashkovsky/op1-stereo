@@ -1,0 +1,8 @@
+{
+  "name": "dots",
+  "kind": "feature",
+  "symbol": "FEATURE_dots",
+  "loadable": true,
+  "sources": ["dots_feature.c"],
+  "claims": []
+}

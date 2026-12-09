@@ -1,0 +1,6 @@
+    STYLE("drum&bass", 172, 9, M_AEO, 52, db, "x.x.x.x.x.x.x.x.", ARP_UP, 74, 33, 62, 85, 80, 55, 100, 3, 1, 30, 2, 15, 15, 10, 25, 5, 0, "AABBCBB", CM_DROP | CM_BREAK),
+    STYLE("garage", 132, 5, M_AEO, 60, ga, "x..x..x.x..x..x.", ARP_ALBERTI, 74, 31, 62, 70, 85, 50, 55, 3, 0, 40, 2, 10, 10, 10, 20, 15, 0, "AABABCBB", CM_DROP | CM_BREAK),
+    STYLE("acid", 124, 9, M_PHR, 54, ac, "xxxxxxxxxxxxxxxx", ARP_PUMP, 62, 33, 60, 65, 70, 60, 100, 1, 0, 0, 2, 30, 5, 5, 15, 10, 0, "AABBCBB", CM_DROP | CM_BREAK),
+    STYLE("dub techno", 118, 2, M_DOR, 50, dt, "..x...x...x...x.", ARP_UP, 70, 31, 62, 100, 80, 60, 100, 3, 1, 0, 1, 10, 25, 0, 0, 0, 0, "AABBCB", CM_DROP | CM_BREAK),
+    STYLE("breakbeat", 130, 9, M_DOR, 56, bb, "x.xxx.x.xx.xx.x.", ARP_UPDOWN, 72, 31, 62, 80, 65, 50, 90, 2, 0, 25, 3, 20, 10, 15, 35, 10, 0, "AABBCBB", CM_DROP | CM_BREAK),
+    STYLE("nu-disco", 118, 0, M_ION, 52, nd, "x.x.x.x.x.x.x.x.", ARP_ALBERTI, 74, 33, 64, 85, 80, 55, 85, 2, 0, 35, 3, 55, 20, 10, 15, 5, 0, "AABABCBB", CM_BREAK),

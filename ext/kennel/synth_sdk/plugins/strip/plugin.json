@@ -1,0 +1,11 @@
+{
+  "name": "strip",
+  "kind": "feature",
+  "symbol": "FEATURE_strip",
+  "loadable": true,
+  "sources": ["strip.c", "cs_chain.S"],
+  "include_dirs": ["."],
+  "claims": ["key:mixer:shift+t2", "key:synth-fx:shift+t2", "key:drum-fx:shift+t2", "key:mixer-fx:shift+t2", "bus:insert", "tape:insert"],
+  "author": "Hundekraft",
+  "version": "1"
+}

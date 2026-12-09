@@ -1,0 +1,8 @@
+{
+  "name": "sysmon",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_sysmon",
+  "loadable": true,
+  "sources": ["sysmon_feature.c"],
+  "claims": ["page:t1"]
+}

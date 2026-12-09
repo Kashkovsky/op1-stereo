@@ -1,0 +1,16 @@
+{
+  "name": "c64arp",
+  "kind": "feature",
+  "symbol": "FEATURE_c64arp",
+  "loadable": true,
+  "sources": [
+    "c64arp.c",
+    "arp.c"
+  ],
+  "claims": [],
+  "screen": {
+    "svg": "c64arp.svg",
+    "symbol": "SCREEN_c64arp"
+  },
+  "sequencer": true
+}

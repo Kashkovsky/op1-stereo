@@ -1,0 +1,22 @@
+{
+  "name": "keyvel",
+  "kind": "feature",
+  "symbol": "FEATURE_keyvel",
+  "sources": ["keyvel.c"],
+  "loadable": true,
+  "author": "Hundekraft",
+  "version": "1",
+  "claims": [],
+  "settings_title": "KEY VELOCITY",
+  "settings": [
+    { "id": "on", "label": "VELOCITY", "type": "onoff", "default": 0,
+      "help": "Hit the keys harder for louder notes. The accelerometer picks up each key hitting the case." },
+    { "id": "sens", "label": "SENSITIVITY", "type": "number", "min": 1, "max": 16, "step": 1, "default": 8,
+      "help": "Higher reaches full velocity with a lighter hit." },
+    { "id": "curve", "label": "CURVE", "type": "choice", "default": 1,
+      "choices": [ {"label": "SOFT"}, {"label": "LINEAR"}, {"label": "HARD"} ],
+      "help": "Soft gives loud notes easily, hard needs a firm hit." },
+    { "id": "floor", "label": "MIN VELOCITY", "type": "number", "min": 0, "max": 120, "step": 8, "default": 16,
+      "help": "The velocity of the softest press." }
+  ]
+}

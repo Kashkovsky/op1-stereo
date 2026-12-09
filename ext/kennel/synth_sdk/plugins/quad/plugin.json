@@ -1,0 +1,8 @@
+{
+  "name": "quad",
+  "kind": "feature",
+  "symbol": "FEATURE_quad",
+  "loadable": true,
+  "sources": ["quad_feature.c"],
+  "claims": ["lfo:quad", "lfo:pond"]
+}

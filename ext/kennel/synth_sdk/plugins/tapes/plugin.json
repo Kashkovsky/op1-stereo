@@ -1,0 +1,15 @@
+{
+  "name": "tapes",
+  "kind": "feature",
+  "symbol": "FEATURE_tapes",
+  "sources": [
+    "tapes_feature.c"
+  ],
+  "loadable": true,
+  "claims": [
+    "key:tape:tape+t1",
+    "key:tape:tape+t2",
+    "key:tape:tape+t3",
+    "key:tape:tape+t4"
+  ]
+}

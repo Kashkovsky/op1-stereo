@@ -1,0 +1,42 @@
+{
+  "name": "vox",
+  "author": "Hundekraft",
+  "version": "1",
+  "kind": "synth",
+  "symbol": "ENGINE_vox",
+  "sources": [
+    "vox.c",
+    "vox_pitch.c",
+    "vox_kernel.S"
+  ],
+  "defaults": [
+    0,
+    16384,
+    16384,
+    8192
+  ],
+  "page2_defaults": [
+    22937,
+    0,
+    0
+  ],
+  "input_engine": true,
+  "screen": {
+    "svg": "vox.svg",
+    "symbol": "SCREEN_vox"
+  },
+  "loadable": true,
+  "claims": [],
+  "source_cflags": {
+    "vox.c": [
+      "-O2"
+    ],
+    "vox_pitch.c": [
+      "-O3"
+    ]
+  },
+  "cost": {
+    "voice": 12016,
+    "start": 0
+  }
+}

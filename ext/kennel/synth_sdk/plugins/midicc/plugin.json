@@ -1,0 +1,13 @@
+{
+  "name": "midicc",
+  "kind": "feature",
+  "symbol": "FEATURE_midicc",
+  "sources": [
+    "midicc_feature.c"
+  ],
+  "loadable": true,
+  "claims": [
+    "midi:cc53-60",
+    "midi:cc72-79"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "blot",
+  "kind": "synth",
+  "symbol": "ENGINE_blot",
+  "sources": [
+    "blot.c",
+    "blot_dsp.S"
+  ],
+  "defaults": [
+    9000,
+    22000,
+    18000,
+    9000
+  ],
+  "loadable": true,
+  "claims": [],
+  "author": "pcppcp",
+  "screen": {
+    "svg": "blot.svg",
+    "symbol": "SCREEN_blot"
+  },
+  "cost": {
+    "voice": 12571,
+    "start": 597
+  },
+  "cost_stalls": {
+    "voice": [
+      12372,
+      14565
+    ],
+    "start": [
+      397,
+      330
+    ]
+  }
+}

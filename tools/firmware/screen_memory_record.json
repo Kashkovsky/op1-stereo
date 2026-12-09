@@ -1,0 +1,616 @@
+{
+  "note": "Written by tools/firmware/screen_memory_measure.py --write. Each plugin file's screen cost in R246's TE heap, measured natively on one boot of an all-files build; test_screen_memory_record.py holds the files built at the pin against these sha256s. Change a plugin, run the tool again.",
+  "kennel_commit": "6bd201f3067771ebbd3ebe1188c15b9eb78ab54d",
+  "firmware_sha256": "586438422fe84b6ef91acc44dfdbda2418fd0e42ea26461be183bcaba03af184",
+  "emulator_sha256": "7bcb8c99c5234af42c42bd5b92384e4c3ceed1368ff2d406b6430ba7173d19e4",
+  "date": "2026-11-24T10:12:59",
+  "evidence": "run/hotfix-3.3.2-2026-11-24/screen-memory/result.json",
+  "plugins": {
+    "wavetable": {
+      "file": "wavetable.knl",
+      "sha256": "7bf1dae698e1c57f54565750add75ea527f82b1e8874ac7b65ec73214aea63d3",
+      "method": "boot",
+      "screen_bytes": 143048,
+      "measured": 143056
+    },
+    "taffy": {
+      "file": "taffy.knl",
+      "sha256": "780cb27fe9e648f59c182e491145974b0b9bc5a06060236e703576a6a2e82e89",
+      "method": "boot",
+      "screen_bytes": 24336,
+      "measured": 24336
+    },
+    "pew": {
+      "file": "pew.knl",
+      "sha256": "c0eedf59bca3451e29c97755c82b38459da3cbb32ef4da56b458687d5547410b",
+      "method": "boot",
+      "screen_bytes": 130288,
+      "measured": 130272
+    },
+    "elg": {
+      "file": "elg.knl",
+      "sha256": "e086fafc2db1d739137f3bd67e2434cb5097a0f16a13d0a0c4aad4291120b297",
+      "method": "boot",
+      "screen_bytes": 77944,
+      "measured": 77952
+    },
+    "washer": {
+      "file": "washer.knl",
+      "sha256": "aa5c4261134bb67afa061ca299b3853aee3927d55b0dfb6842ecec9d146186b7",
+      "method": "boot",
+      "screen_bytes": 21152,
+      "measured": 21128
+    },
+    "snowglobe": {
+      "file": "snowglobe.knl",
+      "sha256": "58e991332ba0263d88b0be11d449f81b765c362ae962e02b40b74a59384b1c3b",
+      "method": "boot",
+      "screen_bytes": 46496,
+      "measured": 46480
+    },
+    "files": {
+      "file": "file.knl",
+      "sha256": "6f42db1b398ffca619dc11f96db0ba4cd355b4cf176335b621cd4038d3d59ecd",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "scale": {
+      "file": "scale.knl",
+      "sha256": "00d63457871dc0ec07a12e9c5bbabbdea6c70107a65c2afdc68b64972dab0566",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "naming": {
+      "file": "naming.knl",
+      "sha256": "88d2904bdfd21d88f25ab1e91e3be7ba9a892351137da62353f3d220b110489b",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "undo": {
+      "file": "undo.knl",
+      "sha256": "9294ec8c30936856a3b58b640ce579c38c303014374abdbec26efdba458a61bf",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "supersaw": {
+      "file": "supersaw.knl",
+      "sha256": "389a1d985111cfd2ad6f2ad60838e3eee99fdfa294bfb72543a1c13f9955869d",
+      "method": "boot",
+      "screen_bytes": 8936,
+      "measured": 8944
+    },
+    "fmbell": {
+      "file": "fmbell.knl",
+      "sha256": "fbfd0b161ccbdcb3b3801ccb975c6975a92c11ebd9e30f1fbd921a6fd269ac35",
+      "method": "boot",
+      "screen_bytes": 7616,
+      "measured": 7624
+    },
+    "granular": {
+      "file": "granular.knl",
+      "sha256": "964f58bb13cc867999e4d40145052ffa3db6fb71aa77f6fe93ad6fd610550735",
+      "method": "boot",
+      "screen_bytes": 240,
+      "measured": 240
+    },
+    "tape": {
+      "file": "tape.knl",
+      "sha256": "18f69347a95627447614d8edf28ca809528fcb6cbcb21c8d22e93ec41a8056e8",
+      "method": "boot",
+      "screen_bytes": 14736,
+      "measured": 14736
+    },
+    "clouds": {
+      "file": "clouds.knl",
+      "sha256": "154c7aad97c07db001d9519d56b015469b71ec1a0d0f444ebf76ba9f708cdacc",
+      "method": "boot",
+      "screen_bytes": 5976,
+      "measured": 5984
+    },
+    "reverb": {
+      "file": "reverb.knl",
+      "sha256": "51e80147e11e2c190070c61057e93b0b20f3b090c133a563c3676720ca8bf0a4",
+      "method": "boot",
+      "screen_bytes": 68224,
+      "measured": 68224
+    },
+    "mixtur": {
+      "file": "mixtur.knl",
+      "sha256": "3ae8b0d2a35a1542052bfcbe1587dbc9a77af8f9d554bcb108d699b49bc315ad",
+      "method": "boot",
+      "screen_bytes": 9448,
+      "measured": 9448
+    },
+    "arc": {
+      "file": "arc.knl",
+      "sha256": "c59a1a7d26d0f3a37e23523ff0610e91a75849bb1902c8db553ca61223d154ea",
+      "method": "boot",
+      "screen_bytes": 7176,
+      "measured": 7176
+    },
+    "palme": {
+      "file": "palme.knl",
+      "sha256": "3208fa1ea8dda21675936bf87ee71be095e357b1e99df822215ef707b46b542d",
+      "method": "boot",
+      "screen_bytes": 14024,
+      "measured": 14032
+    },
+    "in a room": {
+      "file": "in_a_room.knl",
+      "sha256": "5b7f3f8bf1aa52b8f7f9559dd3fc4855a95c3b5aebbcce4083dcad7f498a96c8",
+      "method": "boot",
+      "screen_bytes": 1632,
+      "measured": 1632
+    },
+    "eva": {
+      "file": "eva.knl",
+      "sha256": "4c764ed4e30060c0a3b160b9974ad99e009fc1bdbc6fb0cd40be8bc35687bcca",
+      "method": "boot",
+      "screen_bytes": 144408,
+      "measured": 144408
+    },
+    "mbira": {
+      "file": "mbira.knl",
+      "sha256": "568fd26c1207d26c7554688f16709f46bf5c5aca76aa1ed5711bf4fdfb15a7e1",
+      "method": "boot",
+      "screen_bytes": 110720,
+      "measured": 110712
+    },
+    "stutter": {
+      "file": "stutter.knl",
+      "sha256": "5ab7bbf4a66548a00f1a36594ec2144a0b9aa5919a2b6cc7cb52ca3a0781d0dd",
+      "method": "boot",
+      "screen_bytes": 170784,
+      "measured": 170800
+    },
+    "hail": {
+      "file": "hail.knl",
+      "sha256": "e8281f91097a548abfb7c29e776a31e441c4c7dff31383f018729d6c02ebe22f",
+      "method": "boot",
+      "screen_bytes": 134408,
+      "measured": 134408
+    },
+    "tapes": {
+      "file": "tapes.knl",
+      "sha256": "bda92e441f159736b85ed52ed8b4678a49af3f64c9765631b5d23d941321a014",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "sampletools": {
+      "file": "sampletools.knl",
+      "sha256": "d7a248737bde05525d08621e34f47230b0aca41d9b428a8f9adc9949e2756fcd",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "midiseq": {
+      "file": "midiseq.knl",
+      "sha256": "1f93179029fbab4e05a9bc18ef87f1bf92474b2f46dc769c0141f3bdd9251ec7",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "midicc": {
+      "file": "midicc.knl",
+      "sha256": "aba71cb9dc83af63b35d04d1cee8480a697d29d489adb1e74c00bce51df5cd7e",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "chord": {
+      "file": "chord.knl",
+      "sha256": "c7187ae2af75ec3bee112e27e91b3af90c02294aaac97cd192c08934fa898413",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "drumplus": {
+      "file": "drumplus.knl",
+      "sha256": "19c343d42c024a42aaa5e7619ca258c5efde092803f4a6cd71fd957e4036fd40",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "euclid": {
+      "file": "euclid.knl",
+      "sha256": "692a738a333ad3dafc95e2d9b21267044645bcd86e4502c9b1c1a1bbf26b581c",
+      "svg": "euclid.svg",
+      "svg_sha256": "93e265d5a939732b33d0f808149cee8f85ea0162ee67dd469ade9a39bf1794fe",
+      "method": "boot",
+      "screen_bytes": 2616,
+      "measured": 2624
+    },
+    "dots": {
+      "file": "dots.knl",
+      "sha256": "71ab2accae9063243635761070e17c4dac951922b97ef454a72abb7efca6caee",
+      "svg": "dots.svg",
+      "svg_sha256": "1fa3e15ea2cfcfc2be614b8960f8f6b4e6bac52b7db34dba1365af3d9f2ffb16",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "oracle": {
+      "file": "oracle.knl",
+      "sha256": "0cae4ff148ad65acccb7ecc6f95bccf5d7a2de453ba3cc6f8cbace0aa701eb07",
+      "svg": "oracle.svg",
+      "svg_sha256": "7a9fcfdfbff0905b715675f6252d0e0c4938758ad22f1bc9c0f754025c050b39",
+      "method": "boot",
+      "screen_bytes": 4640,
+      "measured": 4640
+    },
+    "peal": {
+      "file": "peal.knl",
+      "sha256": "0dea649d5cdba90e3e1aaf8151e246fa61ba60e405b6760ae7bcb30e6691c412",
+      "svg": "peal.svg",
+      "svg_sha256": "3e89b68422023ff55c4eb82bad43ecdb8e62226f9e0d05e6e228aec53fd1372d",
+      "method": "boot",
+      "screen_bytes": 400,
+      "measured": 400
+    },
+    "quad": {
+      "file": "quad.knl",
+      "sha256": "f5e4516371b245b0edf6686f89be506fdbb63dd1255ee9dfe8350c5781bb3b7b",
+      "svg": "quadlfo.svg",
+      "svg_sha256": "97a28f6c391ca87272a1330c89d653a4c42b04070a7a7a84f7058017ea2dc62a",
+      "method": "boot",
+      "screen_bytes": 3488,
+      "measured": 3496
+    },
+    "countin": {
+      "file": "countin.knl",
+      "sha256": "8012fcb38d43ffdd2cf1f4d86e8f7ee928068d4439e844ea6d5f712154a32709",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "markers": {
+      "file": "markers.knl",
+      "sha256": "cd3dce2e555186c95450338184bf084bbe7a0fca9303fb8555917d930770e79e",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "punch": {
+      "file": "punch.knl",
+      "sha256": "dd48b0c225290f8af5bb38529356ad25bd01528d37f97fe62085746f62deb189",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "fasterase": {
+      "file": "fasterase.knl",
+      "sha256": "22bb484142ebf5bc7ced651cbbce7fe27851c2bd78b9a67a1e8d2917b9d25aeb",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "oblique": {
+      "file": "oblique.knl",
+      "sha256": "cdc780ae5e73d8e9d3a114c178b674e48e4eb3aae7bd5f52943bffd57b402204",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "sysmon": {
+      "file": "sysmon.knl",
+      "sha256": "933d5874c17c916638a07b8a678ca5066e4865059fbd2b6e1494a3b3dc31c941",
+      "svg": "sysmon.svg",
+      "svg_sha256": "69735e5aac5451b67ef6d9a769e75fda04f9f716f05f2312a8988f61f1d85289",
+      "method": "carried",
+      "screen_bytes": 7184
+    },
+    "oxbow": {
+      "file": "oxbow.knl",
+      "sha256": "a4c8595dc62b6623359688fbabbb0c82b087b9c9db490f8e1544ede0a57d9d6c",
+      "method": "boot",
+      "screen_bytes": 32808,
+      "measured": 32816
+    },
+    "crush": {
+      "file": "crush.knl",
+      "sha256": "908f57fafb8e1093de020ce6f48a24f891092449810e442563562b52ae3d8b44",
+      "method": "boot",
+      "screen_bytes": 48888,
+      "measured": 48888
+    },
+    "warble": {
+      "file": "warble.knl",
+      "sha256": "744d34c65d61d5fbd809cca86454754df565915a64c2f580be0839501fde8fae",
+      "method": "boot",
+      "screen_bytes": 125632,
+      "measured": 125632
+    },
+    "plate": {
+      "file": "plate.knl",
+      "sha256": "2b5c37cca1f7ab63646ae0e930052dad5f60512e5fab08c1482216e80525f689",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "sid": {
+      "file": "sid.knl",
+      "sha256": "7a719d2a7aefc3ce8eb462fff10eeb357ac012630f147c64b4ff224a38683778",
+      "method": "boot",
+      "screen_bytes": 64696,
+      "measured": 64680
+    },
+    "c64arp": {
+      "file": "c64arp.knl",
+      "sha256": "9ca062f3e5a9e45f97241f0c7015da59734eb6972bf944451cf0dd7d449e6b46",
+      "method": "boot",
+      "screen_bytes": 47760,
+      "measured": 47760
+    },
+    "father": {
+      "file": "father.knl",
+      "sha256": "b814bbd8160beaef6cf7490c084f679481cb9a2e34be9175fa187173ff2c1ea4",
+      "method": "boot",
+      "screen_bytes": 39352,
+      "measured": 39360
+    },
+    "randomiser": {
+      "file": "randomiser.knl",
+      "sha256": "38f7bad8552afcdf2a60cf6f41b9d077606212600932e5d518d17598961adf46",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "aether": {
+      "file": "aether.knl",
+      "sha256": "43fb498453a9c85de10a5d697a4d1c818ee4a6adc25c350e18e5ce2ba883cc99",
+      "method": "boot",
+      "screen_bytes": 24496,
+      "measured": 24504
+    },
+    "samplerplus": {
+      "file": "samplerplus.knl",
+      "sha256": "0c8b027ecbb7596ea0d30bf7d8dc5b0a0f4b523ce821566f88e1eba340a98b49",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "gin": {
+      "file": "gin.knl",
+      "sha256": "136ec9f8610b044b8b1494abb8b24a8d44dda48599da30eacc7b8bf8f15d26e9",
+      "method": "boot",
+      "screen_bytes": 25904,
+      "measured": 25920
+    },
+    "amp": {
+      "file": "amp.knl",
+      "sha256": "0023ea6fb7bdd4e6bfa5e77b371a8b161ae42d384c1f366e166e44b535f48fc7",
+      "method": "boot",
+      "screen_bytes": 77648,
+      "measured": 77648
+    },
+    "trail": {
+      "file": "trail.knl",
+      "sha256": "25a6e0ceac5b24aa1499f3ec4fb0329c2562e82c33456be4da8b9de0d4fa8fbc",
+      "method": "boot",
+      "screen_bytes": 240,
+      "measured": 240
+    },
+    "grids": {
+      "file": "grids.knl",
+      "sha256": "7ac3d72243f3b628284c636976697f77511440a2abb64b6b5207b4ddaa1d77d2",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 136
+    },
+    "brassophone": {
+      "file": "brassophone.knl",
+      "sha256": "75a9919345d29971c43430687a349cd22f99e37d4e75a4109bfd120f29a8b2e6",
+      "method": "boot",
+      "screen_bytes": 21008,
+      "measured": 21016
+    },
+    "dddd": {
+      "file": "dddd.knl",
+      "sha256": "451ea4fc8f59daf08b51ff939ad2a6db7ca4a319a3109025130cf8d6b1fc9ffe",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "steve": {
+      "file": "steve.knl",
+      "sha256": "59d2dcafc549c7b0e2eccd44dacce956442e1d10e020e3349c019a484f6ed574",
+      "method": "boot",
+      "screen_bytes": 136,
+      "measured": 136
+    },
+    "nostromo": {
+      "file": "nostromo.knl",
+      "sha256": "fc8a74ecf8c2fa6da3c09d5ba3d0b1bee3859e18b9bf84e7f0f802b4bc5f0931",
+      "method": "boot",
+      "screen_bytes": 136728,
+      "measured": 136728
+    },
+    "juni": {
+      "file": "juni.knl",
+      "sha256": "a3bf040141709125e96385f6f28fcae9ab6b0f59986a1b341f5ea751eb1373cd",
+      "method": "boot",
+      "screen_bytes": 38000,
+      "measured": 38016
+    },
+    "juni chorus": {
+      "file": "juni_chorus.knl",
+      "sha256": "718f94e8a357dbc1afda85e7a9a61bf3feed91a579d6d2dabff6e25f53c92305",
+      "method": "boot",
+      "screen_bytes": 20744,
+      "measured": 20744
+    },
+    "monolit": {
+      "file": "monolit.knl",
+      "sha256": "5dc998992db94147e4f53834e400eae271d3f3ce25d5100fd5e4947db23ada98",
+      "method": "boot",
+      "screen_bytes": 3032,
+      "measured": 3032
+    },
+    "sister": {
+      "file": "sister.knl",
+      "sha256": "54a8f21df10063260cdea1083184a326bf3e098f4d790b07cf378806a758a0d1",
+      "method": "boot",
+      "screen_bytes": 19328,
+      "measured": 19320
+    },
+    "outatime": {
+      "file": "outatime.knl",
+      "sha256": "149f0c0d8d01475c332ea448c210879539ff0f01515bc248c2070e57ead25e26",
+      "method": "boot",
+      "screen_bytes": 82728,
+      "measured": 82720
+    },
+    "hollowsaint": {
+      "file": "hollowsaint.knl",
+      "sha256": "d46b64a65fdd23477424df77a7036f59e1d4b8682ac95c7aa9e2dece5c84846c",
+      "method": "boot",
+      "screen_bytes": 70728,
+      "measured": 70728
+    },
+    "bloodmoon": {
+      "file": "bloodmoon.knl",
+      "sha256": "934b8a78a6e42d7a4f13ddfbc8a6275e1db166acec3006b46430b18f254aac25",
+      "method": "boot",
+      "screen_bytes": 32232,
+      "measured": 32232
+    },
+    "blot": {
+      "file": "blot.knl",
+      "sha256": "9566eaf9c9dcbd91c22b2b052824d744a9787e323d40f2ef4cb6b6af898e5549",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "vapora": {
+      "file": "vapora.knl",
+      "sha256": "2538626f5e2f700060d0a30fb285073ee74d2b959ab015738e650c4c9b2c5184",
+      "method": "boot",
+      "screen_bytes": 1152,
+      "measured": 1144
+    },
+    "composer": {
+      "file": "composer.knl",
+      "sha256": "684aec4e897281f9c407db3a274cd8e07d1aa837417a6a8695e6c4b63d552853",
+      "method": "boot",
+      "screen_bytes": 240,
+      "measured": 240
+    },
+    "strum": {
+      "file": "strum.knl",
+      "sha256": "a0f366cdc1a6118eca0e3e2a18893c6e58f4e433f23fbe1315005b7c4ef7304f",
+      "method": "boot",
+      "screen_bytes": 248,
+      "measured": 248
+    },
+    "reactor": {
+      "file": "reactor.knl",
+      "sha256": "bc59a6775c9b4eee32c3916d5720f1c585dcd75c92ea712229a8381d5d42e2cd",
+      "method": "boot",
+      "screen_bytes": 36808,
+      "measured": 36808
+    },
+    "lineclock": {
+      "file": "lineclock.knl",
+      "sha256": "c89d6cb51c9e84ee9ce674ca172ce40b723b32329093db4fe29d74981be19f57",
+      "method": "panel",
+      "screen_bytes": 14064,
+      "measured": 14064
+    },
+    "hold": {
+      "file": "hold.knl",
+      "sha256": "1804a8625c42bfb8a265baa72ce3fe55d71310815e3dc52101774c0e4b4ac4e3",
+      "method": "boot",
+      "screen_bytes": 240,
+      "measured": 240
+    },
+    "latch": {
+      "file": "latch.knl",
+      "sha256": "ad40d42366551e378ec8f84bd1044d407a02b7c3ee0b599d5d4a89b8a3f76edc",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "moai": {
+      "file": "moai.knl",
+      "sha256": "1ca43e8a0ea859a4955be432daffe34fc35d32b2f5a6484bbf2bdf434bc5a391",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "vox": {
+      "file": "vox.knl",
+      "sha256": "b8f8162c169bcf974aafeae156a95e948876df2c60df4e9216dff31ec4cd1147",
+      "method": "boot",
+      "screen_bytes": 736,
+      "measured": 736
+    },
+    "snap": {
+      "file": "snap.knl",
+      "sha256": "0dab5f1e4b432b255fd01474c644cd31f90b8bf15bd8f27a168b250afd548099",
+      "method": "boot",
+      "screen_bytes": 248,
+      "measured": 248
+    },
+    "rackverb": {
+      "file": "rackverb.knl",
+      "sha256": "f841a771a3c2c4f7f6428db924efe6771a69429a4f1bc313248172fc8e45a968",
+      "method": "boot",
+      "screen_bytes": 31096,
+      "measured": 31096
+    },
+    "ente": {
+      "file": "ente.knl",
+      "sha256": "d9e963b555740f01660c5796cd6f86f0c50358929c8c57240f916bd7cc5e8d08",
+      "method": "boot",
+      "screen_bytes": 400,
+      "measured": 400
+    },
+    "strip": {
+      "file": "strip.knl",
+      "sha256": "8fc587fcd0948dc1182bff9530a82c81c380da3fefa4265b1beb542fea3f690d",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "keyvel": {
+      "file": "keyvel.knl",
+      "sha256": "cc04391f5559f340b027c02fc4eefff826b12ab28abbd4480798a360f91e6cad",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "trigguard": {
+      "file": "trigguard.knl",
+      "sha256": "7b9e536508305f26b3f10e7799f29be50b908f5a54dcbe67834b1ff9dfe3ebe2",
+      "method": "boot",
+      "screen_bytes": null
+    },
+    "drift": {
+      "file": "drift.knl",
+      "sha256": "f22d11b8ae7085feca46b0f5faf8cc6c66f274fdd8476666a7a217810257a722",
+      "method": "boot",
+      "screen_bytes": 592,
+      "measured": 592
+    },
+    "ludwig": {
+      "file": "ludwig.knl",
+      "sha256": "3b2c6d285b3a598940073253d189c1e5e690d4d1aef7d1a1582aa7f8eb32ded7",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "windwood": {
+      "file": "windwood.knl",
+      "sha256": "d1205fd0bb2ee4a58446d15b95957ce6c48d369edc9183c1911741b51137c2da",
+      "method": "boot",
+      "screen_bytes": 59704,
+      "measured": 59712
+    },
+    "pinboard": {
+      "file": "pinboard.knl",
+      "sha256": "90de51f7214e6dc03f8ad7972754a3da00ced892484ab76a632fe09945d2fd12",
+      "method": "boot",
+      "screen_bytes": 128,
+      "measured": 128
+    },
+    "ploc": {
+      "file": "ploc.knl",
+      "sha256": "30ebd5780dba80e334da6cbdcbf58f6c8f0aa51da564534f8528afed41896cac",
+      "method": "boot",
+      "screen_bytes": 28968,
+      "measured": 28952
+    },
+    "quant": {
+      "file": "quant.knl",
+      "sha256": "e1947ea8efb4169011c45d895a18d7dc1fc47841570db26211e4597a22e8c156",
+      "method": "boot",
+      "screen_bytes": 240,
+      "measured": 248
+    }
+  }
+}

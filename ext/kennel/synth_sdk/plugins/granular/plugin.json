@@ -1,0 +1,32 @@
+{
+  "name": "granular",
+  "kind": "synth",
+  "order": 3,
+  "symbol": "ENGINE_granular",
+  "loadable": true,
+  "sources": [
+    "granular.c",
+    "granular_dsp.S",
+    "grain_loop.S"
+  ],
+  "defaults": [
+    4000,
+    8000,
+    3000,
+    12000
+  ],
+  "uses_sample": true,
+  "screen": {
+    "svg": "granular.svg",
+    "symbol": "SCREEN_granular"
+  },
+  "source_cflags": {
+    "granular.c": [
+      "-O3"
+    ]
+  },
+  "cost": {
+    "voice": 8852,
+    "start": 6322
+  }
+}

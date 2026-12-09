@@ -1,0 +1,9 @@
+{
+  "name": "oblique",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_oblique",
+  "loadable": true,
+  "sources": ["oblique_feature.c"],
+  "generated": ["build/oblique_data.c"],
+  "claims": ["view"]
+}

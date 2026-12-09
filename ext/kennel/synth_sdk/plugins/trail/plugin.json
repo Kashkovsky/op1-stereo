@@ -1,0 +1,6 @@
+{
+ "name":"trail","kind":"feature","symbol":"FEATURE_trail","loadable":true,
+ "sources":["trail.c","trail_model.c"],"claims":[],"sequencer":true,
+ "screen":{"svg":"trail.svg","symbol":"SCREEN_trail"},
+ "author":"Hundekraft","version":"1"
+}

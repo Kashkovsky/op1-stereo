@@ -1,0 +1,43 @@
+{
+  "name": "vapora",
+  "kind": "synth",
+  "loadable": true,
+  "symbol": "ENGINE_vapora",
+  "sources": [
+    "vapora.c",
+    "vapora_dsp.c",
+    "vapora_screen.c"
+  ],
+  "defaults": [
+    9000,
+    26000,
+    18500,
+    12500
+  ],
+  "page2_defaults": [
+    8192,
+    8192,
+    8192
+  ],
+  "claims": [],
+  "screen": {
+    "svg": "vapora.svg",
+    "symbol": "SCREEN_vapora"
+  },
+  "author": "AiAAAA",
+  "version": "1.2.4",
+  "cost": {
+    "voice": 30522,
+    "start": 4754
+  },
+  "cost_stalls": {
+    "voice": [
+      34124,
+      37493
+    ],
+    "start": [
+      6964,
+      7319
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "steve",
+  "kind": "fx",
+  "symbol": "FX_steve",
+  "stereo": true,
+  "sources": [
+    "steve.c",
+    "../../steve/st_core.c"
+  ],
+  "defaults": [
+    16384,
+    21000,
+    0,
+    32767
+  ],
+  "page2_defaults": [
+    0,
+    8192,
+    0
+  ],
+  "screen": {
+    "svg": "steve.svg",
+    "symbol": "SCREEN_steve"
+  },
+  "loadable": true,
+  "claims": [],
+  "author": "pcppcp",
+  "cost": {
+    "call": 4829,
+    "init": 5203
+  }
+}

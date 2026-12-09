@@ -1,0 +1,1148 @@
+{
+  "schema": 1,
+  "base": "kennel30-plugins",
+  "synths": [
+    {
+      "id": "wavetable",
+      "marker": 21252,
+      "name": "Wavetable",
+      "description": "Morphing waves. Analog ladder filter.",
+      "color": "blue",
+      "type": "wavetable + analog filter",
+      "controls": [
+        {
+          "name": "Wave",
+          "description": "Morph through eight wave shapes"
+        },
+        {
+          "name": "Detune",
+          "description": "Spread the two oscillators"
+        },
+        {
+          "name": "Cutoff",
+          "description": "Open the low-pass filter"
+        },
+        {
+          "name": "Resonance",
+          "description": "Add resonance and drive"
+        }
+      ],
+      "screen_bytes": 143048
+    },
+    {
+      "id": "taffy",
+      "marker": 21253,
+      "name": "Taffy",
+      "description": "Elastic, CZ-style phase distortion.",
+      "color": "green",
+      "type": "phase distortion synthesizer",
+      "controls": [
+        {
+          "name": "Wave",
+          "description": "Morph the CZ-style wave shape"
+        },
+        {
+          "name": "Distortion",
+          "description": "Bend the phase for brighter harmonics"
+        },
+        {
+          "name": "Envelope",
+          "description": "Add a bright attack to each note"
+        },
+        {
+          "name": "Resonance",
+          "description": "Blend in a resonant wave"
+        }
+      ],
+      "screen_bytes": 24336
+    },
+    {
+      "id": "pew",
+      "marker": 21254,
+      "name": "Pew",
+      "description": "Drawbar organ. Rotary speaker.",
+      "color": "orange",
+      "type": "drawbar organ + rotary speaker",
+      "controls": [
+        {
+          "name": "Low bars",
+          "description": "Sub, fundamental and fifth"
+        },
+        {
+          "name": "Mid bars",
+          "description": "Octave and upper harmonics"
+        },
+        {
+          "name": "High bars",
+          "description": "High harmonics and key click"
+        },
+        {
+          "name": "Rotor",
+          "description": "Slow chorale to fast rotation"
+        }
+      ],
+      "screen_bytes": 130288
+    },
+    {
+      "id": "elg",
+      "marker": 21255,
+      "name": "Elg",
+      "description": "Slow-moving drones with a low growl.",
+      "color": "red",
+      "type": "three-oscillator drone synthesizer",
+      "controls": [
+        {
+          "name": "Interval",
+          "description": "Choose the third oscillator’s interval"
+        },
+        {
+          "name": "Detune",
+          "description": "Set the beating between voices"
+        },
+        {
+          "name": "Timbre",
+          "description": "Shape the filter and growl"
+        },
+        {
+          "name": "Movement",
+          "description": "Sweep and swell with slow modulation"
+        }
+      ],
+      "screen_bytes": 77944
+    }
+  ],
+  "effects": [
+    {
+      "id": "washer",
+      "marker": 21252,
+      "name": "Washer",
+      "description": "Chorus, ensemble and flanger.",
+      "color": "blue",
+      "type": "chorus / ensemble / flanger",
+      "controls": [
+        {
+          "name": "Spin",
+          "description": "Set the modulation speed"
+        },
+        {
+          "name": "Depth",
+          "description": "Widen the delay sweep"
+        },
+        {
+          "name": "Foam",
+          "description": "Move from chorus into flanging"
+        },
+        {
+          "name": "Mix",
+          "description": "Blend the wet signal with the dry"
+        }
+      ],
+      "screen_bytes": 21152
+    },
+    {
+      "id": "snowglobe",
+      "marker": 21253,
+      "name": "Snowglobe",
+      "description": "Shimmer reverb with a frozen heart.",
+      "color": "orange",
+      "type": "shimmer reverb + freeze",
+      "controls": [
+        {
+          "name": "Decay",
+          "description": "Lengthen the reverb tail"
+        },
+        {
+          "name": "Shimmer",
+          "description": "Feed octave-up echoes into the tail"
+        },
+        {
+          "name": "Size",
+          "description": "Change the space around the sound"
+        },
+        {
+          "name": "Mix / freeze",
+          "description": "Add reverb; turn fully up to freeze"
+        }
+      ],
+      "screen_bytes": 46496
+    }
+  ],
+  "preset_caps": [
+    100,
+    300
+  ],
+  "utilities": [
+    {
+      "id": "files",
+      "name": "File / storage",
+      "description": "See how much space tape, sounds, factory content and the system use. Shift + COM, then turn the blue encoder to FILE.",
+      "kennel_description": "See how much space tape, sounds, factory content and the system use. Press Shift + COM twice. Push blue there for a flash check.",
+      "color": "blue",
+      "type": "storage overview",
+      "screen": "files.png"
+    },
+    {
+      "id": "scale",
+      "name": "Scale mode",
+      "description": "Play scales on the white keys. In synth mode, press T2 and hold Shift: white chooses the key, orange chooses the scale. Select OFF to play normally.",
+      "color": "orange",
+      "type": "key + scale quantization",
+      "screen": "scale.png"
+    },
+    {
+      "id": "naming",
+      "name": "Snapshot naming",
+      "description": "Name synth and drum snapshots with up to 12 letters or digits. Hold a sound-slot key, choose characters with blue and green, push blue to insert, and use the left arrow to delete. Press the same slot to save.",
+      "color": "green",
+      "type": "name your sounds",
+      "screen": "naming.png"
+    },
+    {
+      "id": "undo",
+      "name": "Tape undo / redo",
+      "description": "Hold TAPE and press left to undo or right to redo recordings and tape edits. Keeps up to seven history levels across restarts; available history depends on free storage.",
+      "color": "orange",
+      "type": "record, edit, undo",
+      "screen": "undo.png"
+    }
+  ],
+  "op1r_plugins_bit": 11,
+  "op1r_plugins": [
+    {
+      "id": "supersaw",
+      "kind": "synth",
+      "name": "Supersaw",
+      "type": "supersaw synth",
+      "description": "Detuned saw stack.",
+      "screen_bytes": 8936
+    },
+    {
+      "id": "fmbell",
+      "kind": "synth",
+      "name": "FM Bell",
+      "type": "FM bell synth",
+      "description": "FM bells.",
+      "screen_bytes": 7616
+    },
+    {
+      "id": "granular",
+      "kind": "synth",
+      "name": "Granular",
+      "type": "granular sampler",
+      "description": "Plays the slot's sample as grains.",
+      "screen_bytes": 240
+    },
+    {
+      "id": "tape",
+      "kind": "fx",
+      "name": "Tape",
+      "type": "tape echo",
+      "description": "Vintage tape echo.",
+      "screen_bytes": 14736
+    },
+    {
+      "id": "clouds",
+      "kind": "fx",
+      "name": "Clouds",
+      "type": "granular effect",
+      "description": "Granular textures, after Mutable Instruments Clouds.",
+      "screen_bytes": 5976
+    },
+    {
+      "id": "reverb",
+      "kind": "fx",
+      "name": "Reverb",
+      "type": "plate / hall reverb",
+      "description": "Plate and hall reverb, after Mutable Instruments Elements.",
+      "screen_bytes": 68224
+    },
+    {
+      "id": "mixtur",
+      "kind": "synth",
+      "name": "Mixtur",
+      "type": "subharmonic organ",
+      "description": "Undertones below every key, after Oskar Sala's Mixtur-Trautonium. By ultralazr.",
+      "image": "mo-images/synth_mixtur.png",
+      "bases": [
+        "op1r30mo-chord-plugins"
+      ],
+      "screen_bytes": 9448
+    },
+    {
+      "id": "arc",
+      "kind": "synth",
+      "name": "Arc",
+      "type": "singing arc lamp",
+      "description": "Duddell's singing arc from 1899: an unstable, buzzing oscillator with a second lamp to couple. By ultralazr.",
+      "image": "mo-images/synth_arc.png",
+      "bases": [
+        "op1r30mo-chord-plugins"
+      ],
+      "screen_bytes": 7176
+    },
+    {
+      "id": "palme",
+      "kind": "fx",
+      "name": "Palme",
+      "type": "sympathetic strings",
+      "description": "Twelve tuned strings that ring along and turn into a gong, after the Ondes Martenot. Push orange for an endless drone. By ultralazr.",
+      "image": "mo-images/fx_palme.png",
+      "bases": [
+        "op1r30mo-chord-plugins"
+      ],
+      "screen_bytes": 14024
+    },
+    {
+      "id": "in a room",
+      "kind": "fx",
+      "name": "In a room",
+      "type": "room loop",
+      "description": "Every pass of the loop goes through a room, after Alvin Lucier's I am sitting in a room. By ultralazr.",
+      "image": "mo-images/fx_in_a_room.png",
+      "bases": [
+        "op1r30mo-chord-plugins"
+      ],
+      "screen_bytes": 1632
+    },
+    {
+      "id": "eva",
+      "kind": "synth",
+      "name": "EVA",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 144408
+    },
+    {
+      "id": "mbira",
+      "kind": "synth",
+      "name": "MBIRA",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 110720
+    },
+    {
+      "id": "stutter",
+      "kind": "fx",
+      "name": "STUTTER",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 170784
+    },
+    {
+      "id": "hail",
+      "kind": "fx",
+      "name": "HAIL",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 134408
+    },
+    {
+      "id": "tapes",
+      "kind": "feature",
+      "name": "Four tapes",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "sampletools",
+      "kind": "feature",
+      "name": "Sampler tools",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "barcount",
+      "kind": "feature",
+      "name": "Bar counter",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "reserved": true
+    },
+    {
+      "id": "harmout",
+      "kind": "feature",
+      "name": "Harm out",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "midiseq",
+      "kind": "feature",
+      "name": "MIDI sequencer",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "midicc",
+      "kind": "feature",
+      "name": "MIDI CC control",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "chord",
+      "kind": "feature",
+      "name": "Chord mode",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "drumplus",
+      "kind": "feature",
+      "name": "Drum+",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "euclid",
+      "kind": "feature",
+      "name": "Euclid",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 2616
+    },
+    {
+      "id": "dots",
+      "kind": "feature",
+      "name": "Dots",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "oracle",
+      "kind": "feature",
+      "name": "Oracle",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 4640
+    },
+    {
+      "id": "peal",
+      "kind": "feature",
+      "name": "Peal",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 400
+    },
+    {
+      "id": "quad",
+      "kind": "feature",
+      "name": "Quad LFO",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 3488
+    },
+    {
+      "id": "countin",
+      "kind": "feature",
+      "name": "Count-in",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "markers",
+      "kind": "feature",
+      "name": "Tape markers",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "punch",
+      "kind": "feature",
+      "name": "Punch in",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "fasterase",
+      "kind": "feature",
+      "name": "Fast tape erase",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "oblique",
+      "kind": "feature",
+      "name": "Oblique strategies",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "sysmon",
+      "kind": "feature",
+      "name": "System monitor",
+      "always": true,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 7184
+    },
+    {
+      "id": "usbout",
+      "kind": "feature",
+      "name": "USB out",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "oxbow",
+      "kind": "synth",
+      "name": "Oxbow",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 32808
+    },
+    {
+      "id": "crush",
+      "kind": "fx",
+      "name": "Crush",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 48888
+    },
+    {
+      "id": "warble",
+      "kind": "fx",
+      "name": "Warble",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 125632
+    },
+    {
+      "id": "plate",
+      "kind": "fx",
+      "name": "Plate",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "sid",
+      "kind": "synth",
+      "name": "SID",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 64696
+    },
+    {
+      "id": "c64arp",
+      "kind": "seq",
+      "name": "C64 arpeggiator",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 47760
+    },
+    {
+      "id": "father",
+      "kind": "fx",
+      "name": "Father",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 39352
+    },
+    {
+      "id": "randomiser",
+      "kind": "feature",
+      "name": "Randomiser",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "aether",
+      "kind": "synth",
+      "name": "Aether",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 24496
+    },
+    {
+      "id": "samplerplus",
+      "kind": "feature",
+      "name": "Sampler+",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "gin",
+      "kind": "drum",
+      "name": "Gin",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 25904
+    },
+    {
+      "id": "amp",
+      "kind": "synth",
+      "name": "Amp",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 77648
+    },
+    {
+      "id": "trail",
+      "kind": "seq",
+      "name": "Trail",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 240
+    },
+    {
+      "id": "grids",
+      "kind": "seq",
+      "name": "Grids",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "brassophone",
+      "kind": "synth",
+      "name": "Brassophone",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 21008
+    },
+    {
+      "id": "dddd",
+      "kind": "synth",
+      "name": "dddd",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "steve",
+      "kind": "fx",
+      "name": "Steve",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 136
+    },
+    {
+      "id": "nostromo",
+      "kind": "fx",
+      "name": "Nostromo",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 136728
+    },
+    {
+      "id": "juni",
+      "kind": "synth",
+      "name": "JUNI",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 38000
+    },
+    {
+      "id": "lander_bit",
+      "kind": "feature",
+      "name": "(bit 64: reserved, was the Lander core option; removed 2026-11-15)",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "juni chorus",
+      "kind": "fx",
+      "name": "JUNI chorus",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 20744
+    },
+    {
+      "id": "monolit",
+      "kind": "synth",
+      "name": "MONOLIT",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 3032
+    },
+    {
+      "id": "sister",
+      "kind": "fx",
+      "name": "SISTER",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 19328
+    },
+    {
+      "id": "outatime",
+      "kind": "synth",
+      "name": "outatime",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 82728
+    },
+    {
+      "id": "hollowsaint",
+      "kind": "synth",
+      "name": "Hollow Saint",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 70728
+    },
+    {
+      "id": "bloodmoon",
+      "kind": "synth",
+      "name": "Bloodmoon",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 32232
+    },
+    {
+      "id": "blot",
+      "kind": "synth",
+      "name": "blot",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "vapora",
+      "kind": "synth",
+      "name": "VAPORA",
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 1152
+    },
+    {
+      "id": "composer",
+      "kind": "seq",
+      "name": "Composer",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 240
+    },
+    {
+      "id": "strum",
+      "kind": "synth",
+      "name": "Strum",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 248
+    },
+    {
+      "id": "reactor",
+      "kind": "synth",
+      "name": "REACTOR",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 36808
+    },
+    {
+      "id": "lineclock",
+      "kind": "feature",
+      "name": "Line clock",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 14064
+    },
+    {
+      "id": "hold",
+      "kind": "seq",
+      "name": "HOLD",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 240
+    },
+    {
+      "id": "latch",
+      "kind": "feature",
+      "name": "Latch",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "moai",
+      "kind": "synth",
+      "name": "Moai",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "vox",
+      "kind": "synth",
+      "name": "VOX",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 736
+    },
+    {
+      "id": "snap",
+      "kind": "synth",
+      "name": "SNAP",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 248
+    },
+    {
+      "id": "rackverb",
+      "kind": "fx",
+      "name": "rackverb",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 31096
+    },
+    {
+      "id": "ente",
+      "kind": "fx",
+      "name": "ENTE",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 400
+    },
+    {
+      "id": "strip",
+      "kind": "feature",
+      "name": "Channel strip",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "dimension",
+      "kind": "synth",
+      "name": "(reserved: was the DIMENSION port; retired for the bundled dimension_o file, owner 2026-11-17)",
+      "reserved": true,
+      "replaced_by": "dimension_o",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "him",
+      "kind": "drum",
+      "name": "(reserved: was the HIM port; retired for the bundled sim file, owner 2026-11-17)",
+      "reserved": true,
+      "replaced_by": "sim",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "khorus",
+      "kind": "fx",
+      "name": "(reserved: was the KHORUS port; retired for the bundled chorus file, owner 2026-11-17)",
+      "reserved": true,
+      "replaced_by": "chorus",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "kastle",
+      "kind": "synth",
+      "name": "(reserved: was the KASTLE port; retired with nothing replacing it, owner 2026-11-19)",
+      "reserved": true,
+      "retired": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "matrix",
+      "kind": "feature",
+      "name": "(reserved: was the MATRIX port; retired for the bundled matrix file, owner 2026-11-17)",
+      "reserved": true,
+      "replaced_by": "matrix_o",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "keyvel",
+      "kind": "feature",
+      "name": "Key velocity",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "trigguard",
+      "kind": "feature",
+      "name": "Trigger guard",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "dx",
+      "kind": "synth",
+      "name": "(reserved: was the DX port; retired for the bundled dx_o file, owner 2026-11-17)",
+      "reserved": true,
+      "replaced_by": "dx_o",
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "drift",
+      "kind": "synth",
+      "name": "DRIFT",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 592
+    },
+    {
+      "id": "ludwig",
+      "kind": "synth",
+      "name": "LUDWIG",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "windwood",
+      "kind": "synth",
+      "name": "Windwood",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 59704
+    },
+    {
+      "id": "pinboard",
+      "kind": "synth",
+      "name": "PINBOARD",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 128
+    },
+    {
+      "id": "dimension_o",
+      "kind": "synth",
+      "name": "dimension",
+      "opmod": [
+        "opus.dimension"
+      ],
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "outatime_o",
+      "kind": "synth",
+      "name": "(reserved: was the bundled outatime file; not bundled, owner 2026-11-17)",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "dx_o",
+      "kind": "synth",
+      "name": "dx",
+      "opmod": [
+        "opus.dx"
+      ],
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "amp_o",
+      "kind": "synth",
+      "name": "(reserved: was the bundled amp file; not bundled, our Amp stays, owner 2026-11-17)",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "sim",
+      "kind": "drum",
+      "name": "sim",
+      "opmod": [
+        "opus.sim",
+        "opus.orbit3d"
+      ],
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "bitcrush",
+      "kind": "fx",
+      "name": "Bitcrush",
+      "opmod": [
+        "opus.bitcrush"
+      ],
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "chorus",
+      "kind": "fx",
+      "name": "Chorus",
+      "opmod": [
+        "opus.chorus",
+        "opus.orbit3d"
+      ],
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "plate_o",
+      "kind": "fx",
+      "name": "plate_o",
+      "opmod": [
+        "opus.plate",
+        "opus.orbit3d"
+      ],
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "castle",
+      "kind": "synth",
+      "name": "(reserved: was the bundled castle file; not bundled since 3.4, a castle file you send yourself still loads, owner 2026-11-19)",
+      "reserved": true,
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "ploc",
+      "kind": "synth",
+      "name": "PLOC",
+      "files": [
+        "plocctrl.knl"
+      ],
+      "default": false,
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 28968
+    },
+    {
+      "id": "matrix_o",
+      "kind": "feature",
+      "name": "matrix",
+      "opmod": [
+        "opus.matrix"
+      ],
+      "bases": [
+        "kennel30-plugins"
+      ]
+    },
+    {
+      "id": "quant",
+      "kind": "seq",
+      "name": "QUANT",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 240
+    }
+  ],
+  "screen_budget": {
+    "limit": 8000000,
+    "margin": 65536,
+    "base": 4409868,
+    "worst_screen": 250000,
+    "lazy_cap": 409600,
+    "per_preset": 188,
+    "own_min": 16384,
+    "own_svg_factor": 5.1,
+    "own_size_factor": 2.25
+  }
+}

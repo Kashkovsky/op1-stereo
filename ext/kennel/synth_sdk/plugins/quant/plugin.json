@@ -1,0 +1,6 @@
+{
+ "name":"quant","kind":"feature","symbol":"FEATURE_quant","loadable":true,
+ "sources":["quant.c","quant_model.c"],"claims":[],"sequencer":true,
+ "screen":{"svg":"quant.svg","symbol":"SCREEN_quant"},
+ "author":"Hundekraft","version":"1"
+}

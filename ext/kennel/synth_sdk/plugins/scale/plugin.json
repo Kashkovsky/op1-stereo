@@ -1,0 +1,8 @@
+{
+  "name": "scale",
+  "kind": "feature",
+  "symbol": "FEATURE_scale",
+  "sources": ["scale_feature.c"],
+  "loadable": true,
+  "claims": ["key:synth:shift+t2"]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "drift",
+  "author": "Hundekraft",
+  "kind": "synth",
+  "symbol": "ENGINE_drift",
+  "sources": [
+    "drift.c",
+    "drift_asm.S",
+    "drift_view.c",
+    "drift_screen.c"
+  ],
+  "screen": {
+    "svg": "drift.svg",
+    "symbol": "SCREEN_drift"
+  },
+  "include_dirs": [
+    "."
+  ],
+  "defaults": [
+    16384,
+    16384,
+    16384,
+    16384
+  ],
+  "loadable": true,
+  "claims": [],
+  "cost": {
+    "voice": 25233,
+    "start": 9583
+  },
+  "cost_stalls": {
+    "voice": [
+      26961,
+      33592
+    ],
+    "start": [
+      6424,
+      7309
+    ]
+  }
+}

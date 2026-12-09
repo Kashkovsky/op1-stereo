@@ -1,0 +1,246 @@
+{
+ "schema": 1,
+ "about": "Rows kennel adds to R246 content/op1_factory.db that the core keeps right at boot (kennel/kn_core_rows.h). Plugin rows: inserted when the plugin is registered, removed when it is not (drum_presets: hidden). Generated: make_firmware.py --core-rows.",
+ "tables": [
+  "kennel_seq_owned",
+  "kennel_owned"
+ ],
+ "rows": [
+  {
+   "table": "synth_types",
+   "type": "iter",
+   "plugin": null,
+   "ensured_by": "kn_rows_finish (always)"
+  },
+  {
+   "table": "synth_types",
+   "type": "supersaw",
+   "plugin": "supersaw",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "fmbell",
+   "plugin": "fmbell",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "granular",
+   "plugin": "granular",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "wavetable",
+   "plugin": "wavetable",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "taffy",
+   "plugin": "taffy",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "pew",
+   "plugin": "pew",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "elg",
+   "plugin": "elg",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "mixtur",
+   "plugin": "mixtur",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "arc",
+   "plugin": "arc",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "aether",
+   "plugin": "aether",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "synth_types",
+   "type": "reactor",
+   "plugin": "reactor",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "filter",
+   "plugin": null,
+   "ensured_by": "kn_rows_finish (always; default_params kept current)"
+  },
+  {
+   "table": "fx_types",
+   "type": "tape",
+   "plugin": "tape",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "clouds",
+   "plugin": "clouds",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "reverb",
+   "plugin": "reverb",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "washer",
+   "plugin": "washer",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "snowglobe",
+   "plugin": "snowglobe",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "palme",
+   "plugin": "palme",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "in a room",
+   "plugin": "in_a_room",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "fx_types",
+   "type": "ente",
+   "plugin": "ente",
+   "ensured_by": "row_ensure"
+  },
+  {
+   "table": "lfo_types",
+   "type": "quad",
+   "plugin": "quad",
+   "ensured_by": "kn_rows_finish"
+  },
+  {
+   "table": "lfo_types",
+   "type": "pond",
+   "plugin": "quad",
+   "ensured_by": "kn_rows_finish"
+  },
+  {
+   "table": "seq_types",
+   "type": "euclid",
+   "plugin": "euclid",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "dots",
+   "plugin": "dots",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "oracle",
+   "plugin": "oracle",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "peal",
+   "plugin": "peal",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "c64arp",
+   "plugin": "c64arp",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "composer",
+   "plugin": "composer",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "grids",
+   "plugin": "grids",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "hold",
+   "plugin": "hold",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "quant",
+   "plugin": "quant",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "seq_types",
+   "type": "trail",
+   "plugin": "trail",
+   "ensured_by": "kn_seq_row_ensure"
+  },
+  {
+   "table": "drum_types",
+   "type": "drum+",
+   "plugin": "drumplus",
+   "ensured_by": "kn_rows_early (id 2)"
+  },
+  {
+   "table": "drum_types",
+   "type": "gin",
+   "plugin": "gin",
+   "ensured_by": "gin_fw_database_open"
+  },
+  {
+   "table": "drum_presets",
+   "folder": "gin",
+   "plugin": "gin",
+   "ensured_by": "gin_catalog_sql (by kit name; hidden while absent: kn_ds_preset_query)"
+  }
+ ],
+ "dropped": [
+  {
+   "table": "lfo_types",
+   "type": "matrix",
+   "plugin": null,
+   "removed_by": "kn_cr_finish (unless the bridged matrix registers the name)"
+  },
+  {
+   "table": "drum_types",
+   "type": "him",
+   "plugin": null,
+   "removed_by": "kn_cr_retired_drum (unless a him provider registers)"
+  },
+  {
+   "table": "drum_presets",
+   "folder": "him",
+   "plugin": null,
+   "removed_by": "kn_cr_retired_drum (unless a him provider registers); user kits: kn_presets_retired"
+  }
+ ]
+}

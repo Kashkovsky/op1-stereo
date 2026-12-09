@@ -1,0 +1,21 @@
+{
+  "name": "sampletools",
+  "kind": "feature", "cold": true,
+  "symbol": "FEATURE_sampletools",
+  "sources": [
+    "sampletools_feature.c",
+    "st_pitch_feature.c",
+    "st_fit_feature.c"
+  ],
+  "loadable": true,
+  "claims": [
+    "key:synth:white",
+    "key:synth:shift+white",
+    "key:synth:blue",
+    "key:synth:shift+green",
+    "key:synth:orange",
+    "key:drum:white",
+    "key:drum:shift+white",
+    "key:drum:orange"
+  ]
+}

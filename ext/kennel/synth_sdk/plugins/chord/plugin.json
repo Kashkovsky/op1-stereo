@@ -1,0 +1,14 @@
+{
+  "name": "chord",
+  "kind": "feature",
+  "symbol": "FEATURE_chord",
+  "loadable": true,
+  "sources": [
+    "chord_feature.c"
+  ],
+  "claims": [
+    "page:t4"
+  ],
+  "author": "Hundekraft",
+  "version": "1"
+}

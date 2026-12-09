@@ -1,0 +1,30 @@
+{
+  "name": "strum",
+  "author": "Hundekraft; samples: Jeff Learman's Martin HD28 (Discord SFZ GM Bank, CC0)",
+  "version": "1",
+  "kind": "synth",
+  "symbol": "ENGINE_strum",
+  "sources": [
+    "strum.c",
+    "strum_data.S",
+    "strum_dsp.S"
+  ],
+  "include_dirs": [
+    "."
+  ],
+  "defaults": [
+    0,
+    0,
+    4096,
+    0
+  ],
+  "loadable": true,
+  "screen": {
+    "svg": "strum.svg",
+    "symbol": "SCREEN_strum"
+  },
+  "cost": {
+    "voice": 6978,
+    "start": 4333
+  }
+}

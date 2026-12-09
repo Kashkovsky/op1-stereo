@@ -1,0 +1,27 @@
+{
+  "name": "juni_chorus",
+  "kind": "fx",
+  "symbol": "FX_juni_chorus",
+  "stereo": true,
+  "sources": [
+    "juni_chorus.c",
+    "juni_chorus_screen.c"
+  ],
+  "defaults": [
+    4608,
+    27852,
+    6000,
+    13239
+  ],
+  "screen": {
+    "svg": "juni_chorus.svg",
+    "symbol": "SCREEN_juni_chorus"
+  },
+  "loadable": true,
+  "claims": [],
+  "author": "hundekraft",
+  "cost": {
+    "call": 22978,
+    "init": 23319
+  }
+}

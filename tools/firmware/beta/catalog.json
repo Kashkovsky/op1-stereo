@@ -1,0 +1,37 @@
+{
+  "comment": "Beta-only additions (since 3.3 the ports and the strip are in the stable catalog; CHIMERA stays beta-only) to tools/firmware/catalog.json, applied in memory by beta_site.py. op1r_plugins entries are appended after the stable list, so every stable bit keeps its place; an id the stable catalog already has is refused. screen_bytes are estimates (as run/kastle-t2-2026-11-11/frameskip/build_fw.py), not measured. cards: categories.js items added at the top of their category. manual: tools/manual/build.py FEATURES rows for the live filter. \"lfo_type\": true marks a feature that registers an LFO type: when its file is left out, runtime.left_out_rows drops its lfo_types row too.",
+  "op1r_plugins": [
+    {
+      "id": "chimera",
+      "kind": "synth",
+      "name": "CHIMERA",
+      "bases": [
+        "kennel30-plugins"
+      ],
+      "screen_bytes": 24656
+    }
+  ],
+  "cards": {
+    "synths": [
+      {
+        "name": "CHIMERA",
+        "line": "a voice that sings, talks, beatboxes, whistles and trumpets",
+        "by": "hundekraft, vowel data from CHIMERA by Jameson Hodge",
+        "img": "cards/chimera.png?v=beta4",
+        "imageAlt": "OP-1 emulator screen: CHIMERA in PLAY MAN: a cut-away head in thin lines with the tongue in red, the air in green dots and the vowels U O A E I at the top, and VOWEL, MOUTH, BREATH and VIBRATO along the bottom.",
+        "manual": "chimera",
+        "kennel": true,
+        "requiresChoice": true,
+        "isNew": true,
+        "pick": "plugin:chimera"
+      }
+    ]
+  },
+  "manual": {
+    "chimera": [
+      "plugin",
+      "chimera",
+      "synth"
+    ]
+  }
+}

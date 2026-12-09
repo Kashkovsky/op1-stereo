@@ -1,0 +1,12 @@
+{
+  "name": "midiseq",
+  "kind": "feature",
+  "symbol": "FEATURE_midiseq",
+  "sources": [
+    "midiseq_feature.c"
+  ],
+  "loadable": true,
+  "claims": [
+    "view:seqtape"
+  ]
+}

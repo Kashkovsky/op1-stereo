@@ -1,0 +1,34 @@
+{
+  "name": "supersaw",
+  "kind": "synth",
+  "order": 1,
+  "symbol": "ENGINE_supersaw",
+  "loadable": true,
+  "sources": [
+    "supersaw.c"
+  ],
+  "defaults": [
+    8000,
+    0,
+    12000,
+    6000
+  ],
+  "screen": {
+    "svg": "supersaw.svg",
+    "symbol": "SCREEN_supersaw"
+  },
+  "cost": {
+    "voice": 10496,
+    "start": 50
+  },
+  "cost_stalls": {
+    "voice": [
+      10557,
+      11051
+    ],
+    "start": [
+      82,
+      111
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "drumplus",
+  "saved_name": "drum+",
+  "kind": "feature",
+  "symbol": "FEATURE_drumplus",
+  "loadable": true,
+  "sources": ["dp_fw_feature.c", "dp_plus_feature.c", "dp_voice_feature.c", "dp_ui_feature.c"],
+  "claims": []
+}

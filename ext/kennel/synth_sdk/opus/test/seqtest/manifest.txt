@@ -1,0 +1,10 @@
+# test.pulse: the bridge's test sequencers (kennel's synth_sdk/opus/test): pulse plays C E G C as quarter notes from the
+# sequencer clock, dots (a name kennel has: it loads as dots_o) eighths a fifth apart; every note is released from the
+# sequencer thread's block handler after 120 blocks.
+opmod     1
+id        test.pulse
+name      Pulse
+author    hundekraft
+version   1.0.0
+core      2.8
+adds      sequencers pulse and dots

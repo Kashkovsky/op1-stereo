@@ -1,0 +1,6 @@
+{
+ "name":"hold","kind":"feature","symbol":"FEATURE_hold","loadable":true,
+ "sources":["hold.c","hold_model.c"],"claims":[],"sequencer":true,
+ "screen":{"svg":"hold.svg","symbol":"SCREEN_hold"},
+ "author":"Hundekraft","version":"1"
+}

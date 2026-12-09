@@ -1,0 +1,46 @@
+{
+ "comment": "The 3.2.7 beta line (beta_site.py --overlay tools/firmware/beta-3.2.7): no beta-only plugins (3.2.7 has no ports; strip and chimera are in the stable catalog with their bits), only the cards and manual rows of the 3.2.7 items the stable site does not list yet. Format as tools/firmware/beta/catalog.json.",
+ "op1r_plugins": [],
+ "cards": {
+  "synths": [
+   {
+    "name": "CHIMERA",
+    "line": "a voice that sings, talks, beatboxes, whistles and trumpets",
+    "by": "hundekraft, vowel data from CHIMERA by Jameson Hodge",
+    "img": "cards/chimera.png?v=b327-1",
+    "imageAlt": "OP-1 emulator screen: CHIMERA in PLAY MAN with a chord held: a cut-away head in thin lines with the tongue in red, the air in green dots and the vowels U O A E I at the top, and VOWEL, MOUTH, BREATH and VIBRATO along the bottom.",
+    "manual": "chimera",
+    "kennel": true,
+    "requiresChoice": true,
+    "isNew": true,
+    "pick": "plugin:chimera"
+   }
+  ],
+  "effects": [
+   {
+    "name": "Channel strip",
+    "line": "high-pass, low-pass, an EQ band, drive and level on the synth and the drums",
+    "by": "hundekraft",
+    "img": "cards/strip.png?v=b327-1",
+    "imageAlt": "OP-1 emulator screen: SYNTH STRIP switched on: a white response curve with a high-pass arrow at the left, a small EQ bump with a ring at 1 kHz, the drive curve top right, and HPF 23 HZ, LPF OFF, FREQ 1.0K and GAIN +2.0 DB along the bottom.",
+    "manual": "strip",
+    "kennel": true,
+    "requiresChoice": true,
+    "isNew": true,
+    "pick": "plugin:strip"
+   }
+  ]
+ },
+ "manual": {
+  "chimera": [
+   "plugin",
+   "chimera",
+   "synth"
+  ],
+  "strip": [
+   "plugin",
+   "strip",
+   null
+  ]
+ }
+}

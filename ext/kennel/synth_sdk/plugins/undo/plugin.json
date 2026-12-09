@@ -1,0 +1,9 @@
+{
+  "name": "undo",
+  "kind": "feature",
+  "symbol": "FEATURE_undo",
+  "sources": ["undo_feature.c"],
+  "loadable": true,
+  "claims": ["key:tape:tape+left", "key:tape:tape+right", "key:tape:tape+shift+drop", "key:tape:shift+drop",
+             "key:tape:tape+drop", "key:tape:tape+lift"]
+}

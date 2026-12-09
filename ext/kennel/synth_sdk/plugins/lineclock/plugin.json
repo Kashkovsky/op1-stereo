@@ -1,0 +1,8 @@
+{
+  "name": "lineclock",
+  "kind": "feature",
+  "symbol": "FEATURE_lineclock",
+  "sources": ["lineclock.c"],
+  "loadable": true,
+  "claims": ["key:tempo:shift+blue-push", "key:tempo:shift+green-push", "key:tempo:shift+white", "key:tempo:shift+red", "input:observer"]
+}

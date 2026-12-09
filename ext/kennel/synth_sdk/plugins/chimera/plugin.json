@@ -1,0 +1,40 @@
+{
+  "name": "chimera",
+  "author": "Hundekraft; vowel data from CHIMERA (Jameson Hodge, MIT)",
+  "kind": "synth",
+  "symbol": "ENGINE_chimera",
+  "sources": [
+    "chimera.c",
+    "chimera_kernel.S"
+  ],
+  "include_dirs": [
+    "."
+  ],
+  "defaults": [
+    16384,
+    16384,
+    2500,
+    9000
+  ],
+  "loadable": true,
+  "claims": [],
+  "own_envelope": true,
+  "screen": {
+    "svg": "chimera.svg",
+    "symbol": "SCREEN_chimera"
+  },
+  "cost": {
+    "voice": 24253,
+    "start": 1186
+  },
+  "cost_stalls": {
+    "voice": [
+      26285,
+      33534
+    ],
+    "start": [
+      1465,
+      4421
+    ]
+  }
+}

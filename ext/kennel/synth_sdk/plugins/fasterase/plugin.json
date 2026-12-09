@@ -1,0 +1,8 @@
+{
+  "name": "fasterase",
+  "kind": "feature",
+  "symbol": "FEATURE_fasterase",
+  "loadable": true,
+  "sources": ["fasterase_feature.c"],
+  "claims": ["tape.erase"]
+}

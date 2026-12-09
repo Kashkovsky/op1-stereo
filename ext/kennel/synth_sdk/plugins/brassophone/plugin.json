@@ -1,0 +1,37 @@
+{
+  "name": "brassophone",
+  "author": "nvmsocool",
+  "kind": "synth",
+  "symbol": "ENGINE_brass",
+  "loadable": true,
+  "claims": [],
+  "sources": [
+    "brass.c",
+    "horn.c",
+    "brass_dsp.S"
+  ],
+  "screen": {
+    "svg": "brass-handmade.svg",
+    "symbol": "SCREEN_horn"
+  },
+  "defaults": [
+    19660,
+    16384,
+    3932,
+    7536
+  ],
+  "cost": {
+    "voice": 6169,
+    "start": 33
+  },
+  "cost_stalls": {
+    "voice": [
+      15147,
+      17839
+    ],
+    "start": [
+      7350,
+      7077
+    ]
+  }
+}
