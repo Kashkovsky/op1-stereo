@@ -402,7 +402,10 @@ static void pair_lift(int ch, int32_t start, int32_t stop)
     in_clip_event = 0;
     pc_ch = (int8_t)ch; pc_side = (uint8_t)(ch & 1); pc_len = stop - start;
 }
-static void pair_drop(int dst, void *pool, const int32_t *clip)
+/* at: the queue entry's position, where R246 writes the dropped audio (0x0191B67E: CALL 0x01A549B8 with the entry's
+ * +8). The clip row R246 built may start earlier: its constructor 0x0195C078 lengthens a clip shorter than the minimum
+ * and moves one that then passes the tape end back (start = 0xF23FA0 - the minimum) */
+static void pair_drop(int dst, void *pool, const int32_t *clip, int32_t at)
 {
     const int q = kn_pair_partner(kn_pair_link, dst);
     if (q < 0 || CB_KIND != 1 || CB_CHANNEL < 0 || CB_CHANNEL > 3) return;
@@ -416,7 +419,6 @@ static void pair_drop(int dst, void *pool, const int32_t *clip)
         pc_side = (uint8_t)(dst & 1);
     }
     int32_t c[3] = { q, clip[1], clip[2] };
-    const int32_t at = c[1];
     int32_t len = CLIP_LEN;
     if (len > TRACK_SAMPLES - at) len = TRACK_SAMPLES - at;
     static char fail[] = "linked drop failed on track 1";
@@ -436,7 +438,7 @@ int kn_clip_drop_add(void *pool, void *clip)          /* command 0, CALL tape_cl
     volatile int32_t *e = clip_entry(0);              /* still the head: the service pops it after the drop */
     clip_before(OP1_TAPE_DROP, e[1] & 3, e[2], e[2] + CLIP_LEN, -1, (uint8_t)e[7]);
     const int r = CLIPS_ADD(pool, clip);
-    if (kn_pair_link) pair_drop(e[1] & 3, pool, (const int32_t *)clip);
+    if (kn_pair_link) pair_drop(e[1] & 3, pool, (const int32_t *)clip, e[2]);
     return r;
 }
 int kn_clip_dropall_add(void *pool, void *clip)       /* command 1, first CALL tape_clips_add at 0x0191B730 */

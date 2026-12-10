@@ -108,6 +108,11 @@ int host_clip_service(void)                               /* R246's audio_clipbo
         } else if (e[0] == 0) {
             const int dst = e[1]; const int32_t at = e[2];
             int32_t clip[3] = { host_track, at, at + host_clip_len };
+            if (clip[2] - clip[1] < host_min_clip) {      /* the clip constructor 0x0195C078: a short clip gets the
+                                                          * minimum length, and one past the tape end moves back */
+                clip[2] = clip[1] + host_min_clip;
+                if (clip[2] > 0xF23FA0) { clip[1] -= clip[2] - 0xF23FA0; clip[2] = 0xF23FA0; }
+            }
             kn_clip_drop_add(pool, clip);
             memcpy(trk(dst) + at, host_cb_slots[host_cb_channel], (size_t)host_clip_len * 2);
             host_clip_cons = (host_clip_cons + 1) & 15;
@@ -264,6 +269,19 @@ int main(void)
     drop(0, AT + 4 * L);
     CHECK(is(0, AT + 4 * L, L, 2, A) && is(1, AT + 4 * L, L, 2, A), "mono drop on a pair: both tracks");
     CHECK(same_outside(1, AT + 4 * L, AT + 5 * L), "mono drop on a pair: track 2 only in range");
+
+    /* 3b. a pair lift shorter than the minimum clip dropped at the tape end: R246's row moves back to fit, its audio
+     *     stays at the drop position. The partner's audio lands where the selected track's does, its row as R246's */
+    {   const int32_t S = 2000, END = 0xF23FA0, AT2 = END - 1000;
+        reset(); record(0, A, A + S); record(1, A, A + S); kn_pair_link = 1;
+        lift(0, A + 10);
+        sync_shadow(); nev = 0;
+        drop(0, AT2);
+        CHECK(is(0, AT2, S, 0, A) && is(1, AT2, S, 1, A), "short drop at the end: both sides at the drop position");
+        CHECK(same_outside(1, AT2, AT2 + S), "short drop at the end: track 2 nothing outside");
+        CHECK(clips_of(1, cl) == 1 && cl[0][0] == END - host_min_clip && cl[0][1] == END && clips_of(0, cl) == 1 &&
+              cl[0][0] == END - host_min_clip, "short drop at the end: both rows as R246 built them");
+        CHECK(has_ev(OP1_TAPE_DROP, 1, 1, AT2, AT2 + S) && has_ev(OP1_TAPE_DROP, 0, 1, AT2, AT2 + S), "short drop at the end: events alike"); }
 
     /* 4. the partner's clips are cut to the range: parts outside kept, short parts dropped */
     reset(); record(0, A, B); record(1, A - 20000, B + 100); sync_shadow();
