@@ -569,15 +569,16 @@ void *read_fx_param_safe(int slot, int pos)
     return ((void *(*)(int, int))0x01A28DA0)(slot, pos);
 }
 
-/* A plugin with a stereo entry runs it in the synth / drum slot (kennel/kn_side.h): its fold, or KN_FOLD_MONO for the
- * mono render. The name's rule is kept for the last FX looked up. */
+/* The firmware's own stereo FX run their stereo entry in the synth / drum slot (kennel/kn_side.h): its fold, or
+ * KN_FOLD_MONO for the mono render (every other FX). The rule is kept for the last FX looked up. */
 extern const char *op1_fx_order_names[];
+int kn_fx_shipped(int n);                                        /* kennel/kn_boot.c */
 kn_audio_text static int slot_fold(int e)
 {
     static const char *name kn_hot;
     static uint8_t rule kn_hot;
     const char *n = op1_fx_order_names[e - 1];
-    if (n != name) { rule = (uint8_t)kn_side_fold(n); name = n; }
+    if (n != name) { rule = (uint8_t)kn_side_fold(n, kn_fx_shipped(e)); name = n; }
     return kn_side_slot(rule, op1_fx_stereo_renders[e] != 0, kn_side_shed, kn_bus_post_on(fx_pos));
 }
 static void fx_render_dispatch(void *self, int16_t *buf, const int16_t *params);

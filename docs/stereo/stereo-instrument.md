@@ -1,9 +1,9 @@
 # Stereo effects in the synth and drum FX slots
 
 Goal of the run: a flashable hundekraft 3.3.2 firmware for the original OP-1 (R246) with stereo tape tracks, stereo
-effects per tape track, and stereo effects in the instrument FX slots. This unit makes every FX plugin that has a
-stereo entry run in stereo in the synth and drum FX slots. Before it, such a plugin was stereo on the master only and
-mono in a slot (the owner's SISTER test).
+effects per tape track, and stereo effects in the instrument FX slots. This unit makes the firmware's own stereo FX
+plugins run in stereo in the synth and drum FX slots. Before it, such a plugin was stereo on the master only and mono in
+a slot (the owner's SISTER test).
 
 ## What a player hears
 
@@ -25,7 +25,10 @@ mono in a slot (the owner's SISTER test).
 | sister, father, plate, rackverb, steve | stereo | (L + R) / 2 | their two sides are a reverb's or copies' spread; the mid is a full mono mix |
 | juni_chorus, warble | stereo | the left side | their left side is their mono render, bit for bit, so a take sounds as before. (L + R) / 2 of two opposite LFO phases cancels most of the movement |
 | crush, ente | mono | the mono render, as before | for a mono input their stereo entry gives L = R. Stereo would cost CPU and change nothing |
-| any other plugin with a stereo entry | stereo | (L + R) / 2 | the default rule |
+| any other plugin with a stereo entry | mono | the mono render, as before | `op1_plugin.h` promises plugin files that a slot calls only `mono.render`. A third-party file was never checked for running at position 0 / 1. A file in `plugins/` named like one of ours (it replaces ours) counts as third-party |
+
+Ours means compiled into the core or loaded from a `.knl` in `/yaffs2/content` (`kn_boot.c` `kn_fx_shipped`), with the
+name in `kn_side.h` `kn_side_fold`.
 
 - STEVE's wet copies are panned linearly, so in (L + R) / 2 its wet part is 6 dB lower than in the old mono render.
   Turn its MIX up for a single-track take.
@@ -116,8 +119,8 @@ Use headphones. Prepare a short synth part (a pluck or a chord stab) and an empt
 
 ## What to listen for if it fails
 
-- **The slot FX still centred.** The stereo entry is not taken: the plugin is crush / ente, the bus strip is on POST, or
-  the guard shed it (toast). Else `fr_snap` ran after the FX render on that path, which clears the side every block.
+- **The slot FX still centred.** The stereo entry is not taken: the plugin is crush / ente or not one of ours (a file in
+  `plugins/` named like it too), the bus strip is on POST, or the guard shed it (toast). Else `fr_snap` ran after the FX render on that path, which clears the side every block.
 - **Drum slot centred, synth slot wide.** As above for the drum path: `fr_snap` would follow the drum FX there.
 - **The image leans to one side with pan centred.** The monitor gains differ from loop 1's: check `kn_side_gains`
   against the track's volume, level and `0x01B4EF6E`.
@@ -131,7 +134,7 @@ Use headphones. Prepare a short synth part (a pluck or a chord stab) and an empt
 `tests/stereo/slot_stereo_test.c` (in `tests/stereo/run.sh`) runs a block as the callback does: `fr_snap`'s block
 start, the FX render as `dispatcher.c` does it, loop 1, then `kn_side_monitor`. It covers the mid / side math (bus +
 dl = L and bus + dr = R exactly, a full-scale opposite pair too), tape L / R against the FX's L / R at the gains, the
-stale guard over 1,000 blocks of random old buffers, the fade in and out, the fold table and the slot rule (no stereo
-entry, shed, POST), the real juni_chorus, warble and crush (their slot bus equals their mono render), 5,000 blocks of
+stale guard over 1,000 blocks of random old buffers, the fade in and out, the fold table (ours by name, anything else
+mono) and the slot rule (no stereo entry, shed, POST), the real juni_chorus, warble and crush (their slot bus equals their mono render), 5,000 blocks of
 mono FX bit for bit, and the pair gains. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later,
 latched, and width, then slot stereo, then a plugin. `stefan_rec_test.c` covers the stereo take (`stereo-pairs.md`, Tests).

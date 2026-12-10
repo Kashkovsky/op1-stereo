@@ -400,7 +400,12 @@ static int svg_path(char out[48], int plugins, const char *file)
     return 1;
 }
 static uint8_t reg_foreign;                                     /* kn_foreign_add: never replace, the row at commit */
+static uint8_t reg_shipped;                                     /* load_knl: the file is in /yaffs2/content */
+static uint8_t fx_shipped[OP1_SLOTS];                           /* FX number n came from a .knl in content/ */
 static int reg_last_n;                                          /* the number register_plugin gave (0: refused) */
+/* the firmware's own FX at number n: compiled into the core or registered from a .knl shipped in /yaffs2/content (a
+ * file of the same name in plugins/ wins over it, and is not). kn_side.h kn_side_fold: only these run stereo in a slot */
+int kn_fx_shipped(int n) { return n > 0 && n < OP1_SLOTS && op1_fxs[n] && (!from_file[1][n] || fx_shipped[n]); }
 static const char *register_plugin(int fx, const char *type_name, uint32_t entry, uint32_t screen, const char *svg,
                                    int uses_sample, int pref, const int16_t *def, const int16_t *page2, op1_fx_stereo_render_t stereo,
                                    int coarse)
@@ -428,6 +433,7 @@ static const char *register_plugin(int fx, const char *type_name, uint32_t entry
         op1_fx_svgs[n] = scr ? path : 0;
         op1_fxs[n] = (const op1_fx_t *)entry;
         op1_fx_stereo_renders[n] = stereo;             /* replacement by mono/.op1p must clear it */
+        fx_shipped[n] = reg_shipped;
     } else {
         if (uses_sample && append(op1_sample_engine_names, name)) return "sample engine list full";
         op1_engine_names[n - 1] = name;
@@ -686,12 +692,14 @@ static const char *load_knl(int in_plugins, const char *file, const uint8_t *buf
         if (!svg_path(svg, in_plugins, file)) { release(save); return "plugin filename too long"; }
         path = svg;
     }
+    reg_shipped = !in_plugins;
     err = register_plugin(in.kind == KN_KIND_FX, in.type_name, base + in.entry_offset,
                           in.screen_offset == KN_NONE ? KN_NONE : base + in.screen_offset, path,
                           in.flags & KN_FLAG_USES_SAMPLE, in.legacy_order, in.defaults,
                           in.flags & KN_FLAG_PAGE2 ? in.page2 : 0,
                           in.flags & KN_FLAG_STEREO ? ((const op1_fx_stereo_t *)(base + in.entry_offset))->render_stereo : 0,
                           KN_COARSE(in.flags));
+    reg_shipped = 0;
     if (!err && in.kind == KN_KIND_SYNTH)
         for (int n = 1; n < OP1_SLOTS; n++)
             if (op1_engines[n] == (const op1_engine_t *)(base + in.entry_offset)) engine_extras(n, in.flags, base + in.entry_offset);
@@ -1162,6 +1170,7 @@ static void fg_unregister(int fx, int n)                        /* a foreign num
     if (at >= 0) { for (int k = at; list[k]; k++) list[k] = list[k + 1]; }
     if (fx) {
         op1_fx_order_names[n - 1] = ""; op1_fx_screens[n] = 0; op1_fx_svgs[n] = 0; op1_fxs[n] = 0; op1_fx_stereo_renders[n] = 0;
+        fx_shipped[n] = 0;
     } else {
         op1_engine_names[n - 1] = ""; op1_engine_screens[n] = 0; op1_engine_svgs[n] = 0; op1_engines[n] = 0;
         op1_engine_coarse[n] = 0;

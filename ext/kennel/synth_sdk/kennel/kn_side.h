@@ -1,9 +1,9 @@
 /* The stereo part of a stereo FX in the synth or drum slot (docs/stereo/stereo-instrument.md). R246's instrument bus
  * 0xFF800BB4 is mono: its FX render, the master mix stage's loop 1 (the bus into tape L / R at the selected track's
- * gains) and the tape record all take one channel. A plugin with a stereo entry runs it in the slot with L = R = the
- * bus. The bus gets the fold (what a single-track take records), and this block keeps each side's difference to it:
- * L = bus + dl, R = bus + dr. ci_metro_render adds the differences to tape L / R after loop 1 (kn_side_monitor), and a
- * STEFAN take on a linked pair records bus + dl and bus + dr (tape/tm.c).
+ * gains) and the tape record all take one channel. The firmware's own stereo FX (kn_side_fold) run their stereo entry
+ * in the slot with L = R = the bus. The bus gets the fold (what a single-track take records), and this block keeps
+ * each side's difference to it: L = bus + dl, R = bus + dr. ci_metro_render adds the differences to tape L / R after
+ * loop 1 (kn_side_monitor), and a STEFAN take on a linked pair records bus + dl and bus + dr (tape/tm.c).
  * A block's differences are used in that block only: fr_snap starts each block with none, the FX render fills them.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #ifndef KN_SIDE_H
@@ -13,7 +13,7 @@
 #define KN_SIDE_N 64
 /* How a stereo FX folds into the mono bus: MID (L + R) / 2; LEFT its left side, which is its mono render bit for bit
  * (juni_chorus, warble: their two sides are opposite LFO phases, and (L + R) / 2 cancels most of the movement); MONO:
- * the mono render, no stereo (crush, ente: for a mono input their stereo entry gives L = R). */
+ * the mono render, no stereo (crush, ente: for a mono input their stereo entry gives L = R; every FX not listed). */
 enum { KN_FOLD_MID, KN_FOLD_LEFT, KN_FOLD_MONO };
 /* a block's state: no side, the FX's side, or the fade of the last FX block's side to 0 (the FX stopped) */
 enum { KN_SIDE_NONE, KN_SIDE_FX, KN_SIDE_FADE };
@@ -27,14 +27,20 @@ extern volatile uint8_t kn_side_shed;       /* the overload guard (kn_shed.c) tu
                                              * slot's FX changes (dispatcher.c fx_init): a load near the limit cannot flap it */
 
 static inline int kn_side_streq(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
-/* the fold of a stereo FX named name in the synth / drum slot */
-static inline int kn_side_fold(const char *name)
+/* the fold of the FX named name in the synth / drum slot. shipped: its file is one of the firmware's own
+ * (kennel/kn_boot.c kn_fx_shipped). Only the stereo FX shipped with the firmware whose stereo entry was checked per
+ * position run it in a slot; any other FX (a file of the same name in plugins/, an .op1p, a foreign plugin, a name not
+ * listed) is KN_FOLD_MONO: op1_plugin.h promises a slot calls only mono.render */
+static inline int kn_side_fold(const char *name, int shipped)
 {
     static const struct { const char *name; uint8_t fold; } rule[] = {
-        { "juni_chorus", KN_FOLD_LEFT }, { "warble", KN_FOLD_LEFT }, { "crush", KN_FOLD_MONO }, { "ente", KN_FOLD_MONO },
+        { "sister", KN_FOLD_MID }, { "father", KN_FOLD_MID }, { "plate", KN_FOLD_MID }, { "rackverb", KN_FOLD_MID },
+        { "steve", KN_FOLD_MID }, { "juni_chorus", KN_FOLD_LEFT }, { "warble", KN_FOLD_LEFT },
+        { "crush", KN_FOLD_MONO }, { "ente", KN_FOLD_MONO },
     };
-    for (unsigned i = 0; name && i < sizeof rule / sizeof rule[0]; i++) if (kn_side_streq(name, rule[i].name)) return rule[i].fold;
-    return KN_FOLD_MID;
+    for (unsigned i = 0; shipped && name && i < sizeof rule / sizeof rule[0]; i++)
+        if (kn_side_streq(name, rule[i].name)) return rule[i].fold;
+    return KN_FOLD_MONO;
 }
 
 /* the slot's fold for an FX with name rule rule: its mono render without a stereo entry, while the overload guard has

@@ -154,14 +154,18 @@ int main(void)
         CHECK(ok, "the first block's difference ramps in");
     }
 
-    /* 5. which FX run stereo in the slot: the name rules, and no stereo entry, a shed or a post-FX insert keep the mono
-     *    render */
+    /* 5. which FX run stereo in the slot: the firmware's own, by name; any other file (a third-party stereo FX, or one
+     *    named like ours in plugins/) keeps the mono render op1_plugin.h promises. No stereo entry, a shed or a post-FX
+     *    insert keep the mono render too */
     {
-        CHECK(kn_side_fold("juni_chorus") == KN_FOLD_LEFT && kn_side_fold("warble") == KN_FOLD_LEFT, "juni_chorus, warble: LEFT");
-        CHECK(kn_side_fold("crush") == KN_FOLD_MONO && kn_side_fold("ente") == KN_FOLD_MONO, "crush, ente: mono");
-        CHECK(kn_side_fold("father") == KN_FOLD_MID && kn_side_fold("plate") == KN_FOLD_MID && kn_side_fold("sister") == KN_FOLD_MID &&
-              kn_side_fold("rackverb") == KN_FOLD_MID && kn_side_fold("steve") == KN_FOLD_MID && kn_side_fold("juni") == KN_FOLD_MID &&
-              kn_side_fold(0) == KN_FOLD_MID, "the other stereo FX and an unknown one: MID");
+        CHECK(kn_side_fold("juni_chorus", 1) == KN_FOLD_LEFT && kn_side_fold("warble", 1) == KN_FOLD_LEFT, "juni_chorus, warble: LEFT");
+        CHECK(kn_side_fold("crush", 1) == KN_FOLD_MONO && kn_side_fold("ente", 1) == KN_FOLD_MONO, "crush, ente: mono");
+        CHECK(kn_side_fold("father", 1) == KN_FOLD_MID && kn_side_fold("plate", 1) == KN_FOLD_MID && kn_side_fold("sister", 1) == KN_FOLD_MID &&
+              kn_side_fold("rackverb", 1) == KN_FOLD_MID && kn_side_fold("steve", 1) == KN_FOLD_MID, "the other shipped stereo FX: MID");
+        CHECK(kn_side_fold("juni", 1) == KN_FOLD_MONO && kn_side_fold("widener", 1) == KN_FOLD_MONO && kn_side_fold(0, 1) == KN_FOLD_MONO,
+              "a name not on the list: mono");
+        CHECK(kn_side_fold("sister", 0) == KN_FOLD_MONO && kn_side_fold("juni_chorus", 0) == KN_FOLD_MONO && kn_side_fold("widener", 0) == KN_FOLD_MONO,
+              "a file not shipped with the firmware, ours by name or not: mono");
         CHECK(kn_side_slot(KN_FOLD_MID, 0, 0, 0) == KN_FOLD_MONO, "no stereo entry: the mono render");
         CHECK(kn_side_slot(KN_FOLD_LEFT, 1, 0, 0) == KN_FOLD_LEFT && kn_side_slot(KN_FOLD_MID, 1, 0, 0) == KN_FOLD_MID, "a stereo entry: its fold");
         CHECK(kn_side_slot(KN_FOLD_MID, 1, 1, 0) == KN_FOLD_MONO && kn_side_slot(KN_FOLD_MID, 1, 0, 1) == KN_FOLD_MONO,
