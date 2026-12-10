@@ -28,6 +28,8 @@ linked pair writes both tracks. With STEFAN off a take on a pair stays mono and 
   and a power cycle. With no saved row, nothing is linked, which is stock behaviour.
 - Linking while the even track is selected moves the selection to the odd track.
 - STEFAN's screen keeps its own track keys. The chord still links there, and T2 / T4 select their own track.
+- While the tape or the album records, the chord does nothing and a toast says `stop recording first`. A take keeps
+  the link it started with: its tracks, its undo step and its clip rows.
 
 ## Playback
 
@@ -241,7 +243,7 @@ forgets a pair lift. The pair tests:
 
 - `pairs_mix_test.c`: the pair mix against the 3.3.2 C mix with gains built from the rule above (every link mask,
   random and edge gains, through `tp_resample` with a stereo insert), the even track's knobs ignored, the odd track's
-  mute, the keys (chord, redirect, Shift, off-screen, STEFAN) and the per-tape setting.
+  mute, the keys (chord, redirect, Shift, off-screen, STEFAN, the chord while recording) and the per-tape setting.
 - `pairs_edit_test.c`: a model of R246's clipboard service, clip pool and tape file. Its lift takes one sample more
   than the range, as R246's does. Lift, drop (both sides, mono on a pair), R246's clip slide (short, and 50 s on one
   side), split, join (each one undo step), the loop splits, the clip cut, the 45 s limit at exactly 45 s and its key,

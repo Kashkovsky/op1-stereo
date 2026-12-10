@@ -185,6 +185,7 @@ void op1_setting_set(const char *f, const char *k, int32_t v) { (void)f; (void)k
 int op1_tape_current(void) { return 0; }
 static int stefan;
 int op1_tape_stefan(void) { return stefan; }
+int op1_tape_transport(void) { return OP1_TAPE_STOPPED; }
 volatile uint8_t tm_rec_lanes;                           /* tape/tm.c: the lanes a STEFAN take wrote */
 int op1_tape_track(void) { return host_track; }
 int32_t op1_tape_pos_get(void) { return host_pos_q6 >> 6; }

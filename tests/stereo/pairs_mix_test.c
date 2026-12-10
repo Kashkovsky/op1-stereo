@@ -26,6 +26,8 @@ int op1_tape_current(void) { return cur_tape; }
 int op1_tape_track(void) { return sel_track; }
 int op1_tape_stefan(void) { return stefan; }
 int32_t op1_tape_pos_get(void) { return 0; }
+static int transport;
+int op1_tape_transport(void) { return transport; }
 int32_t kn_clip_len_at(int track, int32_t pos) { (void)track; (void)pos; return 0; }
 void host_dispatch_key(int code, int pressed) { if (ndisp < 16) dispatched[ndisp++] = code | pressed << 8; if (pressed && code >= 6 && code <= 9) sel_track = code - 6; }
 void op1_toast(const char *t) { toasts++; snprintf(last_toast, sizeof last_toast, "%s", t); }
@@ -222,6 +224,19 @@ int main(void)
     stefan = 1; ndisp = 0;
     CHECK(kn_pair_key(0x09, 1, 1) == 0 && ndisp == 0, "STEFAN: T4 selects track 4");
     kn_pair_key(0x09, 0, 1); stefan = 0;
+    /* while the tape or the album records the chord changes nothing: taken (both keys stay off R246), a toast */
+    for (int rec = 0; rec < 3; rec++) {
+        transport = rec == 0 ? OP1_TAPE_RECORDING : OP1_TAPE_STOPPED; kn_pairs_host_album = rec == 1 ? 6 : rec == 2 ? 7 : 0;
+        const uint8_t before = kn_pair_link; const int32_t saved0 = saved[1]; ndisp = 0; toasts = 0;
+        kn_pair_key(0x08, 1, 1);
+        kn_pairs_host_now += HOLD;
+        CHECK(kn_pair_key(0x09, 1, 1) == 1 && kn_pair_link == before && saved[1] == saved0 && ndisp == 0,
+              "recording (%d): the chord leaves the link as it is (link %d)", rec, kn_pair_link);
+        CHECK(toasts == 1 && !strcmp(last_toast, "stop recording first"), "recording (%d): the toast", rec);
+        CHECK(kn_pair_key(0x09, 0, 1) == 1, "recording (%d): its release taken too", rec);
+        kn_pair_key(0x08, 0, 1);
+    }
+    transport = OP1_TAPE_STOPPED; kn_pairs_host_album = 0;
 
     /* 7. per tape: tape 2 has its own link, tape 1's comes back */
     saved[1] = -1;

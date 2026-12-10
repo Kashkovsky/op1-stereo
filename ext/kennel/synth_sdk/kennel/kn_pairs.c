@@ -6,6 +6,8 @@
  * quicker overlap (two track keys pressed together by accident) goes to R246 as stock. While a pair is
  * linked, its even key acts as its odd key (select, Shift + T mute), so the pair is selected and muted as one track.
  * STEFAN's screen keeps its own track keys: there the chord still links, and T2 / T4 select their own track.
+ * While the tape or the album records, the chord is taken and does nothing but a toast: a take's tracks, before events
+ * and clip rows follow the link at its start (kennel/kn_tape.c kn_rec_start, tape/tm.c tm_record).
  * Lift on a linked pair whose clip at the playhead is 45 s or longer is refused with a toast (a pair lift holds under
  * 45 s a side: R246's lift takes one sample more than the clip, kennel/kn_tape.c).
  * Saved per tape in the core settings (op1.db, "pairs.link1" .. "pairs.link4", bits as kn_pair_link), read at boot and
@@ -28,12 +30,15 @@ int32_t kn_clip_len_at(int track, int32_t pos);                    /* kennel/kn_
 void host_dispatch_key(int code, int pressed);
 extern uint8_t host_shift;
 uint64_t kn_pairs_host_now;                                         /* the test's core cycle counter */
+int32_t kn_pairs_host_album;                                        /* the test's album state */
 #define KEY_DISPATCH host_dispatch_key
 #define SHIFT        host_shift
 #define KEY_NOW()    kn_pairs_host_now
+#define ALBUM_STATE  kn_pairs_host_album
 #else
 #define KEY_DISPATCH ((void (*)(int, int))0x019B6C74)                /* KeyHandler::dispatch_key, below the key hooks */
 #define SHIFT        (*(volatile uint8_t *)0x01DD7F78)
+#define ALBUM_STATE  (*(volatile int32_t *)0xFF9002B4)              /* 6 / 7 recording (kennel/kn_tapes.c) */
 static uint64_t now_cycles(void)                                     /* CYCLES2:CYCLES, as kennel/kn_core.c */
 {
     uint32_t lo, hi;
@@ -87,6 +92,10 @@ int kn_pair_key(int code, int pressed, int tape_screen)
     const uint64_t now = KEY_NOW();
     if (!SHIFT && (held >> mate & 1) && now - down_at[mate] >= LINK_HOLD) {   /* the chord: link or unlink the pair */
         held |= bit; taken |= bit; down_at[k] = now;
+        if (op1_tape_transport() == OP1_TAPE_RECORDING || ALBUM_STATE == 6 || ALBUM_STATE == 7) {
+            op1_toast("stop recording first");
+            return 1;
+        }
         const uint8_t now = (uint8_t)(kn_pair_link ^ (1 << p));
         kn_pair_link = now;
         op1_setting_set("pairs", link_key(), now);
