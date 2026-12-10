@@ -20,8 +20,10 @@
 #define KN_L1DUMP_VERSION 1u
 #define KN_L1DUMP_HDR     48u                   /* 24 + 12 x 2 sections */
 
-/* the devupd L1MAKE command (devupd/du_fw.c, du.h "L1MAKE"): ask for a dump. DU_L1_NONE if the main loop will start
- * one, else the DU_L1_* why that refused it. It sets a flag and toasts; it writes nothing. */
+/* Both of these run on the main loop only (devupd/du_fw.c du_service, the same pass as kn_l1dump_service below), so
+ * neither races the dump it reports on.
+ * The devupd L1MAKE command (du.h "L1MAKE"): ask for a dump. DU_L1_NONE if the main loop will start one, else the
+ * DU_L1_* why that refused it. It sets a flag and toasts; it writes nothing to the flash. */
 int kn_l1dump_ask(void);
 /* the same command's status action: the dump's state (DU_L1_IDLE / BUSY / SAVED / FAILED), the last why in *why, the
  * bytes written so far in *done and the finished file's size in *total */

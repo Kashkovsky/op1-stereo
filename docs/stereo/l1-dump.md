@@ -40,11 +40,17 @@ The OP-1 refuses, or stops and removes the file. Either way no half dump stays a
 | `a file write on the OP-1 failed` | `L1 dump failed` | A file write failed. |
 | `already making a dump` | `L1 dump: already running` | A dump is being written; wait for it. |
 
+Those are the only gates. The tape running, the album recording and disk mode are the three that stop a dump, so what
+is on the screen does not matter: the dump works from any screen, in any mode, with any plugin open.
+
 If you start the tape or disk mode during the dump, the OP-1 stops the dump, removes the file and shows the toast for
-that cause; the page reports the same cause and saves nothing.
+that cause; the page reports the same cause and saves nothing. A devupd `RESTART` during a dump is the one way to be
+left with a cut-off file: the restart does not wait for the dump, so the file keeps whatever was written and never
+gets its header. `l1dump_check.py` rejects it (no magic). Make the dump again.
 
 If the page says `this firmware has no L1 dump command`, the OP-1 runs a build without this branch. If **Fetch dump**
-says `no dump on the OP-1`, click **Make dump** first.
+says `no dump on the OP-1`, click **Make dump** first. If the page says the OP-1 did not finish the dump within
+10,000 ms, it polled that long with the dump still being written; make it again.
 
 ## Check the dump and split it
 
@@ -95,13 +101,17 @@ values. L1 data A's upper half and L1 data B are not in the dump.
 ## How the OP-1 makes the dump
 
 - `kennel/kn_l1dump.c` answers `16 L1MAKE` (`kn_l1dump_ask`) with the refusal reason or an acceptance, and only sets a
-  flag. It writes nothing there, so the command handler never touches the flash.
+  flag. The command handler writes nothing to the flash.
 - The main loop (`kn_core_service`) writes the file in 2 KiB steps, one step a pass, 32 passes in all. The audio
   interrupt does no dump work.
 - The same command's status action (`kn_l1dump_state`) reports the state, the last reason, the bytes written and the
   file's full size (65,584). The page polls it every 100 ms until the state leaves "being written", so it knows the
-  dump is done without guessing from the file. The state is `none since boot` until a dump is asked for; a refused
-  request leaves the last dump's state alone.
+  dump is done without guessing from the file, and gives up after 10 s. The state is `none since boot` until a dump
+  is asked for; a refused request leaves the last dump's state alone.
+- Both of those run on the main loop, in the same pass as the dump (`devupd/du_fw.c du_service`), so a host never
+  reads a half-changed state.
+- `already running` is a refusal on the wire but not on the page: a resent start whose first reply came late gets it,
+  and the dump it names is the one the page asked for, so the page polls that one instead of failing.
 - The L1 code is read with `kn_l1rt_read`. Like kennel's boot pokes, it turns interrupts off around each 8-byte DTEST
   read.
 - The dump opens one file, `/yaffs2/user/kn_l1dump.bin`, through `op1_file_*`. It does not touch the tape files,
@@ -116,8 +126,9 @@ values. L1 data A's upper half and L1 data B are not in the dump.
   the header and CRCs, a dump cut short and the SysEx read. Fakes stand in for DTEST, L1 data and the file system.
 - `tools/stereo/l1dump_check.py` runs on the dump that test wrote, and on a copy with one changed byte, which must fail.
 - `tests/stereo/l1dump_fetch_test.mjs` runs the fetch page's code under node against the replies that `devupd/du.c`
-  gave in the C test: the whole make exchange (one start, then a poll a step) and the fetch. The test needs node and
-  is skipped without it.
+  gave in the C test: the whole make exchange (one start, then a poll a step) and the fetch. It also covers a start
+  whose reply was lost (the retry is told a dump is already running, and the page polls it to the end), a failure
+  reported before the progress bar resets, and the poll deadline. The test needs node and is skipped without it.
 
 Not checked on the OP-1 yet: the dump's own DTEST reads, and Chrome's MIDI access to the OP-1. DTEST access while
 audio runs is what STEFAN's switch already does on the unit (`tape/tm_on.c`).
