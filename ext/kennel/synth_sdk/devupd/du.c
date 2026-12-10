@@ -360,6 +360,20 @@ int du_handle(du_session *s, const uint8_t *msg, int n, uint8_t *rep)
         if (k < 0) return reply_wide(rep, cmd, seq, rd32(pl) > total ? DU_E_OFFSET : DU_E_IO, total, 0, 0);
         return reply_wide(rep, cmd, seq, DU_OK, total, chunk, k);
     }
+    case DU_L1MAKE: {                                             /* u8 action -> u8 state, u8 why, u32 done, u32 size */
+        if (!s->fs->dump_ask || !s->fs->dump_state) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
+        if (pn != 1 || pl[0] > DU_L1_START) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
+        int status = DU_OK, why = DU_L1_NONE;
+        if (pl[0] == DU_L1_START && (why = s->fs->dump_ask(s->fs->ctx)) != DU_L1_NONE)   /* only sets its flag */
+            status = why == DU_L1_FULL ? DU_E_FULL : DU_E_STATE;
+        int last = DU_L1_NONE;
+        uint32_t done = 0, total = 0;
+        const int state = s->fs->dump_state(s->fs->ctx, &last, &done, &total);
+        uint8_t b[10];
+        b[0] = (uint8_t)state; b[1] = (uint8_t)(why != DU_L1_NONE ? why : last);
+        wr32(b + 2, done); wr32(b + 6, total);
+        return reply(rep, cmd, seq, status, b, 10);
+    }
     case DU_OFF_GET: {                                            /* u8 at_boot, u16 offset -> u32 total, bytes */
         if (!s->fs->off_get) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
         if (pn != 3) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);

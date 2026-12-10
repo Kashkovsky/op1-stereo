@@ -15,7 +15,8 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
        DU_DELETE = 10, DU_RESTART = 11,                         /* 10, 11: plugin files (docs/inventory.md) */
        DU_STAT = 12,                                            /* 12: CRC of the core file on the OP-1 (core patches) */
        DU_PRESET_APPLY = 13, DU_PRESET_LIST = 14,               /* 13, 14: presets applied live, the list (bit 32) */
-       DU_L1DUMP = 15 };                                        /* 15: the L1 dump file (op1-stereo, du_fs.dump_read) */
+       DU_L1DUMP = 15,                                          /* 15: the L1 dump file (op1-stereo, du_fs.dump_read) */
+       DU_L1MAKE = 16 };                                        /* 16: make one, and its state (du_fs.dump_ask; below) */
 #define DU_CAP_INVENTORY  1                 /* HELLO reply byte 4 (after the u32 version): LIST / OFF_GET / OFF_SET */
 #define DU_CAP_PLUGINS    2                 /* plugins/ paths, DELETE, RESTART; LIST header has the core's CRC */
 #define DU_CAP_PATCH      4                 /* STAT, and OP1_vdk.ldr.knp: the new core as a patch of the one on disk */
@@ -35,6 +36,15 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
 #define DU_USB_MAX_MSG    96                /* the OP-1's USB-MIDI input stops on longer SysEx: inventory replies fit */
 #define DU_INV_CHUNK      64                /* bytes per LIST / OFF_GET reply (status + u32 + 64 -> 88-byte message) */
 #define DU_OFF_MAX        1023              /* "kennel.off" length: every plugin as a file, 64 names (kn_off_store) */
+/* L1MAKE (op1-stereo, docs/stereo/l1-dump.md): u8 action -> u8 state, u8 why, u32 bytes written, u32 the dump's size.
+ * START only sets the request flag (du_fs.dump_ask), so the reply comes back at once; the main loop writes the file.
+ * A refused START answers DU_E_FULL (no room) or DU_E_STATE (every other why), with the reason in why. STATUS always
+ * answers DU_OK: a host polls it until the state leaves DU_L1_BUSY, then reads the file with L1DUMP. */
+enum { DU_L1_STATUS = 0, DU_L1_START = 1 };                     /* action */
+enum { DU_L1_IDLE = 0, DU_L1_BUSY = 1, DU_L1_SAVED = 2, DU_L1_FAILED = 3 };   /* state: none asked for since boot,
+                                                                 * being written, the file is there, the last one failed */
+enum { DU_L1_NONE = 0, DU_L1_TAPE = 1, DU_L1_DISK = 2,          /* why: the tape runs or the album records, disk mode */
+       DU_L1_FULL = 3, DU_L1_IO = 4, DU_L1_RUNNING = 5 };       /* under 8 MiB free, a write failed, one is being written */
 enum { DU_REPLY = 0x40 };                   /* reply: cmd | 0x40, seq, status, payload */
 enum { DU_OK = 0, DU_E_FORMAT = 1, DU_E_STATE = 2, DU_E_PATH = 3, DU_E_SIZE = 4, DU_E_OFFSET = 5, DU_E_CRC = 6,
        DU_E_IO = 7, DU_E_FULL = 8, DU_WAIT_KEY = 9 };
@@ -104,6 +114,11 @@ typedef struct {                            /* file system callbacks (firmware: 
     /* L1DUMP (op1-stereo, docs/stereo/l1-dump.md; 0 = not supported: format): u32 offset -> u32 total, up to
      * DU_INV_CHUNK bytes of the one dump file (kennel/kn_l1dump.h kn_l1dump_read). No HELLO bit: byte 4 is full. */
     int (*dump_read)(void *ctx, uint32_t off, uint8_t *out, int cap, uint32_t *total);
+    /* L1MAKE (op1-stereo; 0 = not supported: format). dump_ask: ask for a dump, DU_L1_NONE if it will start, else the
+     * why that refused it; it sets a flag and nothing else, so no file is touched here. dump_state: the state, with
+     * the last why, the bytes written and the dump's full size (kennel/kn_l1dump.h kn_l1dump_ask, kn_l1dump_state). */
+    int (*dump_ask)(void *ctx);
+    int (*dump_state)(void *ctx, int *why, uint32_t *done, uint32_t *total);
 } du_fs;
 typedef struct {
     char path[DU_MAX_PATH];

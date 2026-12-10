@@ -1,9 +1,10 @@
-/* Host test: the L1 dump (kennel/kn_l1dump.c) and its SysEx read (devupd/du.c DU_L1DUMP).
+/* Host test: the L1 dump (kennel/kn_l1dump.c) and its two SysEx commands (devupd/du.c DU_L1MAKE, DU_L1DUMP).
  * Fakes stand in for the firmware: L1 code behind kn_l1rt_read (DTEST), L1 data A behind plain loads, an in-memory
- * file system behind op1_file_*, the toast, free flash and R246's mode / key / transport bytes. Checks are on what the
- * player and the host see: the toasts, the one file and its bytes, and what the SysEx read returns.
+ * file system behind op1_file_*, the toast, free flash and R246's transport bytes. Checks are on what the player and
+ * the host see: the toasts, the one file and its bytes, and what the two commands answer.
  * Usage: l1dump_test [out-dir]: with out-dir, also writes kn_l1dump.bin (a good dump) and kn_l1dump_bad.bin (one byte
- * changed) there for tools/stereo/l1dump_check.py (tests/stereo/run.sh).
+ * changed) there for tools/stereo/l1dump_check.py, and the recorded replies both commands gave
+ * (l1dump_make.bin, l1dump_replies.bin, l1dump_served.bin) for l1dump_fetch_test.mjs (tests/stereo/run.sh).
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
 #include "../../ext/kennel/synth_sdk/kennel/kn_l1dump.c"
@@ -16,8 +17,8 @@ static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 /* ---- the firmware's state ---- */
-int32_t host_l1d_mode = 2, host_l1d_tape_run, host_l1d_album;
-uint8_t host_l1d_shift, host_l1d_help, host_l1d_disk, host_l1d_stefan;
+int32_t host_l1d_tape_run, host_l1d_album;
+uint8_t host_l1d_disk, host_l1d_stefan;
 volatile uint32_t kn_l1rt[6], kn_dec[8];
 static uint8_t code_img[0xC000], data_img[0x4000];
 static uint32_t dtest_bytes, data_reads;
@@ -99,41 +100,37 @@ static uint32_t ref_crc32(const uint8_t *p, uint32_t n)                /* zlib C
     return ~c;
 }
 static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-static void press(int code) { kn_l1dump_key(code, 1); }
-static int combo(void)                                                  /* Shift + HELP held, T4 pressed and released */
-{
-    host_l1d_shift = host_l1d_help = 1;
-    const int a = kn_l1dump_key(KEY_T4, 1), b = kn_l1dump_key(KEY_T4, 0);
-    host_l1d_shift = host_l1d_help = 0;
-    return a && b;
-}
 static int run_passes(int max) { int n = 0; while (n < max) { kn_l1dump_service(); n++; if (fd < 0) break; } return n; }
 static void reset_fs(void) { for (int i = 0; i < FILES; i++) if (fs[i].used) op1_file_unlink(fs[i].path); written_paths[0] = 0; opens_for_write = 0; }
 #define DUMP_SIZE (KN_L1DUMP_HDR + 0xC000u + 0x4000u)
-
-static void test_keys(void)
+static int ask(void) { return kn_l1dump_ask(); }                        /* what L1MAKE's start does (du.h "L1MAKE") */
+static int dump_state(uint32_t *done)                                   /* state and why in one value, for the checks */
 {
-    CHECK(combo(), "tape mode, Shift + HELP + T4: press and release taken");
-    kn_l1dump_service(); run_passes(100);                               /* (the dump it asked for) */
-    host_l1d_shift = 1;
-    CHECK(!kn_l1dump_key(KEY_T4, 1) && !kn_l1dump_key(KEY_T4, 0), "Shift + T4 alone (mute) goes on");
-    host_l1d_shift = 0; host_l1d_help = 1;
-    CHECK(!kn_l1dump_key(KEY_T4, 1) && !kn_l1dump_key(KEY_T4, 0), "HELP + T4 alone goes on");
-    host_l1d_shift = 1; host_l1d_mode = 1;
-    CHECK(!kn_l1dump_key(KEY_T4, 1) && !kn_l1dump_key(KEY_T4, 0), "not in tape mode: goes on");
-    host_l1d_mode = 2;
-    CHECK(!kn_l1dump_key(0x08, 1) && !kn_l1dump_key(0x08, 0), "Shift + HELP + T3: goes on");
-    host_l1d_shift = host_l1d_help = 0;
-    press(KEY_T4);
-    CHECK(!kn_l1dump_key(KEY_T4, 0), "a release whose press went on goes on");
-    host_l1d_shift = host_l1d_help = 1;
-    CHECK(kn_l1dump_key(KEY_T4, 1), "combo press");
-    host_l1d_shift = host_l1d_help = 0;
-    CHECK(kn_l1dump_key(KEY_T4, 0), "its release is taken after Shift and HELP went up first");
-    run_passes(100);
-    toasts = 0;
+    int why = -1; uint32_t total = 0;
+    const int st = kn_l1dump_state(&why, done, &total);
+    CHECK(total == DUMP_SIZE, "the state's total is the dump's size: %u", total);
+    return st | why << 8;
+}
+
+static void test_ask(void)
+{
+    reset_fs(); toasts = 0;
+    uint32_t done = 0;
+    CHECK(dump_state(&done) == (DU_L1_IDLE | DU_L1_NONE << 8) && done == 0, "at boot: idle, nothing written");
     for (int i = 0; i < 5; i++) kn_l1dump_service();
-    CHECK(toasts == 0, "no key, no dump: %d toasts", toasts);
+    CHECK(toasts == 0 && opens_for_write == 0, "nobody asked: no dump, no file (%d toasts)", toasts);
+
+    CHECK(ask() == DU_L1_NONE, "asked while idle: accepted");
+    CHECK(dump_state(&done) == (DU_L1_BUSY | DU_L1_NONE << 8), "accepted: busy at once");
+    CHECK(opens_for_write == 0 && find(KN_L1DUMP_PATH) < 0, "the ask itself opens no file");
+    CHECK(ask() == DU_L1_RUNNING, "asked again before the first pass: already running");
+    kn_l1dump_service();
+    CHECK(dump_state(&done) == (DU_L1_BUSY | DU_L1_NONE << 8) && done > 0 && done < DUMP_SIZE, "one pass: %u bytes", done);
+    CHECK(ask() == DU_L1_RUNNING, "asked while it is written: already running");
+    run_passes(100);
+    CHECK(dump_state(&done) == (DU_L1_SAVED | DU_L1_NONE << 8) && done == DUMP_SIZE, "saved: the whole size, %u", done);
+    CHECK(ask() == DU_L1_NONE && run_passes(100) == 32, "a second dump is allowed once the first is saved");
+    CHECK(dump_state(&done) == (DU_L1_SAVED | DU_L1_NONE << 8), "saved again");
 }
 
 static void test_dump(const char *out)
@@ -143,7 +140,7 @@ static void test_dump(const char *out)
     for (unsigned i = 0; i < sizeof data_img; i++) data_img[i] = (uint8_t)(i ^ 0x5A);
     kn_l1rt[3] = 1; kn_dec[0] = 1; host_l1d_stefan = 1;
     dtest_bytes = data_reads = 0; biggest_write = 0; toasts = 0; toast[0] = 0;
-    CHECK(combo(), "combo");
+    CHECK(ask() == DU_L1_NONE, "asked for");
     kn_l1dump_service();
     const int f = find(KN_L1DUMP_PATH);
     CHECK(f >= 0 && fs[f].size < DUMP_SIZE && fd >= 0, "one pass writes part of the dump");
@@ -179,38 +176,45 @@ static void test_dump(const char *out)
 
 static void test_refusals(void)
 {
-    struct { int32_t run, album; uint8_t disk; uint32_t free; const char *say; } r[] = {
-        { 2, 0, 0, 100u << 20, "L1 dump: stop the tape first" },     /* playing */
-        { 1, 0, 0, 100u << 20, "L1 dump: stop the tape first" },     /* recording */
-        { 0, 6, 0, 100u << 20, "L1 dump: stop the tape first" },     /* album recording */
-        { 0, 0, 1, 100u << 20, "L1 dump: not in disk mode" },
-        { 0, 0, 0, 7u << 20, "L1 dump: flash full" },
+    struct { int32_t run, album; uint8_t disk; uint32_t free; int why; const char *say; } r[] = {
+        { 2, 0, 0, 100u << 20, DU_L1_TAPE, "L1 dump: stop the tape first" },     /* playing */
+        { 1, 0, 0, 100u << 20, DU_L1_TAPE, "L1 dump: stop the tape first" },     /* recording */
+        { 0, 6, 0, 100u << 20, DU_L1_TAPE, "L1 dump: stop the tape first" },     /* album recording */
+        { 0, 0, 1, 100u << 20, DU_L1_DISK, "L1 dump: not in disk mode" },
+        { 0, 0, 0, 7u << 20, DU_L1_FULL, "L1 dump: flash full" },
     };
     for (unsigned i = 0; i < sizeof r / sizeof r[0]; i++) {
         reset_fs(); toasts = 0;
         host_l1d_tape_run = r[i].run; host_l1d_album = r[i].album; host_l1d_disk = r[i].disk; flash_free = r[i].free;
-        combo(); run_passes(100);
+        CHECK(ask() == r[i].why, "refusal %u: the host is told which", i);
+        run_passes(100);
         CHECK(!strcmp(toast, r[i].say) && toasts == 1, "refusal %u: '%s'", i, toast);
         CHECK(opens_for_write == 0 && find(KN_L1DUMP_PATH) < 0, "refusal %u: no file touched", i);
+        uint32_t done = 0;
+        CHECK(dump_state(&done) == (DU_L1_SAVED | DU_L1_NONE << 8), "refusal %u: the last saved dump still stands", i);
     }
     host_l1d_tape_run = host_l1d_album = 0; host_l1d_disk = 0; flash_free = 100u << 20;
 }
 
 static void test_cut_short(void)
 {
+    uint32_t done = 0;
     reset_fs(); toasts = 0;                                             /* play pressed during the dump */
-    combo(); kn_l1dump_service(); kn_l1dump_service(); kn_l1dump_service();
+    ask(); kn_l1dump_service(); kn_l1dump_service(); kn_l1dump_service();
     host_l1d_tape_run = 2; kn_l1dump_service(); host_l1d_tape_run = 0;
     CHECK(fd < 0 && find(KN_L1DUMP_PATH) < 0, "tape started: dump stopped, file removed");
     CHECK(!strcmp(toast, "L1 dump: stop the tape first") && toasts == 1, "toast '%s'", toast);
+    CHECK(dump_state(&done) == (DU_L1_FAILED | DU_L1_TAPE << 8) && done == 0, "the host is told it failed, and why");
     reset_fs(); toasts = 0;                                             /* disk mode during the dump */
-    combo(); kn_l1dump_service(); host_l1d_disk = 1; kn_l1dump_service(); host_l1d_disk = 0;
+    ask(); kn_l1dump_service(); host_l1d_disk = 1; kn_l1dump_service(); host_l1d_disk = 0;
     CHECK(fd < 0 && find(KN_L1DUMP_PATH) < 0 && !strcmp(toast, "L1 dump: not in disk mode"), "disk mode: stopped, removed");
+    CHECK(dump_state(&done) == (DU_L1_FAILED | DU_L1_DISK << 8), "disk mode: failed, disk");
     for (int at = 0; at <= 33; at += 11) {                              /* a write fails: the header, a chunk, the header at the end */
         reset_fs(); toasts = 0; write_calls = 0; fail_write_at = at;
-        combo(); run_passes(100); fail_write_at = -1;
+        ask(); run_passes(100); fail_write_at = -1;
         CHECK(fd < 0 && find(KN_L1DUMP_PATH) < 0, "write %d failed: no file", at);
         CHECK(!strcmp(toast, "L1 dump failed") && toasts == 1 && open_handles == 0, "write %d failed: '%s'", at, toast);
+        CHECK(dump_state(&done) == (DU_L1_FAILED | DU_L1_IO << 8), "write %d failed: failed, I/O", at);
     }
 }
 
@@ -230,7 +234,7 @@ static int fs_dump_read(void *c, uint32_t off, uint8_t *out, int cap, uint32_t *
 
 static void test_sysex_read(const char *out)
 {
-    reset_fs(); combo(); run_passes(100);
+    reset_fs(); ask(); run_passes(100);
     if (out) { char p[512]; snprintf(p, sizeof p, "%s/l1dump_replies.bin", out); rec = fopen(p, "wb"); }
     const int f = find(KN_L1DUMP_PATH);
     static const du_fs with = { .dump_read = fs_dump_read }, without = { 0 };
@@ -254,7 +258,7 @@ static void test_sysex_read(const char *out)
     uint8_t buf2[64];
     du_read(&s, DUMP_SIZE + 1, &st, &total, buf2);
     CHECK(st == DU_E_OFFSET && total == DUMP_SIZE, "offset past the end: status %d", st);
-    combo(); kn_l1dump_service();                                       /* a dump being written */
+    ask(); kn_l1dump_service();                                         /* a dump being written */
     du_read(&s, 0, &st, &total, buf2);
     CHECK(st == DU_E_IO, "while a dump is written: status %d", st);
     run_passes(100);
@@ -266,14 +270,102 @@ static void test_sysex_read(const char *out)
     CHECK(st == DU_E_FORMAT, "a core without it: status %d", st);
 }
 
+static FILE *rec_make;                                                  /* the exchanges, for l1dump_fetch_test.mjs */
+static int fs_dump_ask(void *c) { (void)c; return kn_l1dump_ask(); }
+static int fs_dump_state(void *c, int *why, uint32_t *done, uint32_t *total) { (void)c; return kn_l1dump_state(why, done, total); }
+typedef struct { int status, state, why; uint32_t done, total; } make_rep;
+static make_rep du_make_raw(du_session *s, const uint8_t *p, int n)     /* one L1MAKE request */
+{
+    uint8_t msg[DU_MAX_MSG], rep[DU_MAX_MSG], pl[DU_MAX_MSG];
+    const int r = du_handle(s, msg, du_build(msg, DU_L1MAKE, 7, p, n), rep);
+    CHECK(r > 0 && r <= DU_USB_MAX_MSG && rep[5] == (DU_L1MAKE | DU_REPLY), "reply: %d bytes, cmd %#x", r, rep[5]);
+    if (rec_make && n == 1) { fputc(p[0], rec_make); fputc(r, rec_make); fwrite(rep, 1, (size_t)r, rec_make); }
+    const int k = du_unpack7(rep + 8, r - 9, pl);
+    const make_rep m = { pl[0], k > 1 ? pl[1] : -1, k > 2 ? pl[2] : -1, k > 6 ? le32(pl + 3) : 0, k > 10 ? le32(pl + 7) : 0 };
+    return m;
+}
+static make_rep du_make(du_session *s, int action) { const uint8_t a = (uint8_t)action; return du_make_raw(s, &a, 1); }
+
+/* The L1MAKE command: it only asks, the main loop writes, and the host polls the state until the dump is saved. */
+static void test_sysex_make(const char *out)
+{
+    static const du_fs with = { .dump_read = fs_dump_read, .dump_ask = fs_dump_ask, .dump_state = fs_dump_state },
+                       read_only = { .dump_read = fs_dump_read };
+    static du_session s;
+    du_init(&s, &read_only);
+    CHECK(du_make(&s, DU_L1_START).status == DU_E_FORMAT, "a core with the read but not the trigger: format");
+    du_init(&s, &with);
+    CHECK(du_make(&s, 2).status == DU_E_FORMAT, "an action the core does not know: format");
+    const uint8_t two[2] = { DU_L1_START, 0 };
+    CHECK(du_make_raw(&s, two, 2).status == DU_E_FORMAT, "a payload that is not one byte: format");
+    const uint8_t none[1] = { 0 };
+    CHECK(du_make_raw(&s, none, 0).status == DU_E_FORMAT, "an empty payload: format");
+
+    reset_fs(); toasts = 0; write_calls = 0;
+    make_rep m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_OK && m.state == DU_L1_BUSY && m.why == DU_L1_NONE, "start: ok, busy (status %d, state %d)", m.status, m.state);
+    CHECK(m.done == 0 && m.total == DUMP_SIZE, "start: nothing written yet of %u", m.total);
+    CHECK(opens_for_write == 0 && write_calls == 0 && find(KN_L1DUMP_PATH) < 0, "the command itself writes no flash");
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_STATE && m.why == DU_L1_RUNNING, "a second start before the first pass: already running");
+    kn_l1dump_service();
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_STATE && m.why == DU_L1_RUNNING, "a start while it is written: already running");
+    run_passes(100);
+
+    reset_fs();                                                         /* the whole exchange the fetch page makes */
+    if (out) { char p[512]; snprintf(p, sizeof p, "%s/l1dump_make.bin", out); rec_make = fopen(p, "wb"); }
+    CHECK(du_make(&s, DU_L1_START).status == DU_OK, "start accepted again");
+    int polls = 0;
+    uint32_t last_done = 0;
+    for (;;) {                                                          /* as the fetch page polls it */
+        m = du_make(&s, DU_L1_STATUS);
+        polls++;
+        CHECK(m.status == DU_OK && m.done >= last_done && m.done <= m.total, "poll %d: %u of %u", polls, m.done, m.total);
+        last_done = m.done;
+        if (m.state != DU_L1_BUSY) break;
+        kn_l1dump_service();
+    }
+    CHECK(m.state == DU_L1_SAVED && m.why == DU_L1_NONE && m.done == DUMP_SIZE, "polled to the end: state %d, %u bytes", m.state, m.done);
+    CHECK(polls == 33, "one poll a 2 KiB step and one for the end: %d", polls);
+    if (rec_make) { fclose(rec_make); rec_make = 0; }
+    const int f = find(KN_L1DUMP_PATH);
+    CHECK(f >= 0 && fs[f].size == DUMP_SIZE && !memcmp(fs[f].data, "KNL1DUMP", 8), "the dump the command made");
+
+    host_l1d_tape_run = 2;                                              /* refused, and the host is told which */
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_STATE && m.why == DU_L1_TAPE, "tape running: state error, tape (status %d, why %d)", m.status, m.why);
+    host_l1d_tape_run = 0; host_l1d_album = 6;
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_STATE && m.why == DU_L1_TAPE, "album recording: state error, tape");
+    host_l1d_album = 0; host_l1d_disk = 1;
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_STATE && m.why == DU_L1_DISK, "disk mode: state error, disk");
+    host_l1d_disk = 0; flash_free = 7u << 20;
+    m = du_make(&s, DU_L1_START);
+    CHECK(m.status == DU_E_FULL && m.why == DU_L1_FULL, "flash full: full, full (status %d, why %d)", m.status, m.why);
+    flash_free = 100u << 20;
+    CHECK(opens_for_write == 1 && m.state == DU_L1_SAVED, "a refused start leaves the saved dump alone");
+
+    reset_fs();                                                         /* a dump that fails: the host reads why */
+    write_calls = 0; fail_write_at = 3;
+    CHECK(du_make(&s, DU_L1_START).status == DU_OK, "start accepted");
+    run_passes(100);
+    fail_write_at = -1;
+    m = du_make(&s, DU_L1_STATUS);
+    CHECK(m.status == DU_OK && m.state == DU_L1_FAILED && m.why == DU_L1_IO, "a write failed: failed, I/O (state %d, why %d)", m.state, m.why);
+    CHECK(m.done == 0 && find(KN_L1DUMP_PATH) < 0, "and no half file to fetch");
+}
+
 int main(int argc, char **argv)
 {
     CHECK(ref_crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u, "reference CRC-32");
-    test_keys();
+    test_ask();
     test_dump(argc > 1 ? argv[1] : 0);
     test_refusals();
     test_cut_short();
     test_sysex_read(argc > 1 ? argv[1] : 0);
+    test_sysex_make(argc > 1 ? argv[1] : 0);
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails != 0;
 }

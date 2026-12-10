@@ -1,9 +1,10 @@
 /* L1 dump (kn_l1dump.h, docs/stereo/l1-dump.md): R246's L1 code as it runs, decrypted, into KN_L1DUMP_PATH.
  *
- * Asked for by a key combo only (tape mode, Shift + HELP held, T4), never at boot. The main loop writes it in
- * 2 KiB steps, one a pass: L1 code through DTEST (kn_l1rt_read: interrupts off around each 8-byte block, as at boot),
- * L1 data A's SRAM half with plain loads. Refused, or stopped with the file removed, while the tape runs, the album
- * records or disk mode is on; refused under 8 MiB of free flash. It writes that one file and nothing else.
+ * Asked for over USB only (the devupd command 16 L1MAKE, from tools/stereo/l1dump_fetch.html), never at boot and
+ * never by a key. kn_l1dump_ask answers the host and sets a flag; the main loop writes the file in 2 KiB steps, one a
+ * pass: L1 code through DTEST (kn_l1rt_read: interrupts off around each 8-byte block, as at boot), L1 data A's SRAM
+ * half with plain loads. Refused, or stopped with the file removed, while the tape runs, the album records or disk
+ * mode is on; refused under 8 MiB of free flash. It writes that one file and nothing else.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #pragma GCC optimize("no-tree-loop-distribute-patterns")          /* the firmware has no memcpy / memset */
 #include "kn_l1dump.h"
@@ -15,21 +16,15 @@
 #include "../kn_mem.h"
 
 #ifdef OP1_HOST                                                   /* tests/stereo/l1dump_test.c */
-extern int32_t host_l1d_mode, host_l1d_tape_run, host_l1d_album;
-extern uint8_t host_l1d_shift, host_l1d_help, host_l1d_disk, host_l1d_stefan;
+extern int32_t host_l1d_tape_run, host_l1d_album;
+extern uint8_t host_l1d_disk, host_l1d_stefan;
 void host_l1d_data_read(uint32_t addr, uint8_t *out, uint32_t n);
-#define CUR_MODE      host_l1d_mode
-#define SHIFT_HELD    host_l1d_shift
-#define HELP_HELD     host_l1d_help
 #define TAPE_RUN      host_l1d_tape_run
 #define ALBUM_STATE   host_l1d_album
 #define DISK_ACTIVE   host_l1d_disk
 #define STEFAN_ON     host_l1d_stefan
 #define data_read     host_l1d_data_read
 #else
-#define CUR_MODE      (*(volatile int *)0xFF907D58)               /* ModeSwitcher: active mode, 2 tape */
-#define SHIFT_HELD    (*(volatile uint8_t *)0x01DD7F78)
-#define HELP_HELD     (*(volatile uint8_t *)0xFF9077F4)           /* op1_plugin.h op1_fn_held */
 #define TAPE_RUN      (*(volatile int32_t *)0xFF802960)           /* 0 stopped, 1 recording, 2 playing, 3 shuttle */
 #define ALBUM_STATE   (*(volatile int32_t *)0xFF9002B4)           /* 6 / 7 recording */
 #define DISK_ACTIVE   (*(volatile uint8_t *)0xFF906EF9)
@@ -41,7 +36,6 @@ static void data_read(uint32_t addr, uint8_t *out, uint32_t n)
     for (uint32_t i = 0; i < n; i++) out[i] = p[i];
 }
 #endif
-#define KEY_T4   0x09
 #define CHUNK    2048u
 #define FREE_MIN (8u << 20)                                       /* the tapes' margin (kn_tapes.c) */
 
@@ -56,46 +50,76 @@ static const struct { uint32_t addr, len; void (*read)(uint32_t addr, uint8_t *o
 #define NSEC (sizeof sec / sizeof sec[0])
 _Static_assert(KN_L1DUMP_HDR == 24 + 12 * NSEC, "header size");
 
-static volatile uint8_t asked;                                    /* key -> main loop */
-static uint8_t t4_taken;                                          /* the T4 press was ours: so is its release */
+static volatile uint8_t asked;                                    /* kn_l1dump_ask -> main loop */
+static uint8_t state = DU_L1_IDLE, last_why = DU_L1_NONE;         /* what the host is told (du.h L1MAKE) */
 static int fd = -1;                                               /* a dump is being written */
 static unsigned at_sec;
 static uint32_t at_off, crc[NSEC];
 static uint8_t buf[CHUNK] kn_farbss;
 
-int kn_l1dump_key(int code, int pressed)
+static uint32_t dump_size(void)
 {
-    if (code != KEY_T4) return 0;
-    if (!pressed) { const int t = t4_taken; t4_taken = 0; return t; }
-    if (CUR_MODE != 2 || !SHIFT_HELD || !HELP_HELD) return 0;
-    t4_taken = 1; asked = 1;
-    return 1;
+    uint32_t n = KN_L1DUMP_HDR;
+    for (unsigned i = 0; i < NSEC; i++) n += sec[i].len;
+    return n;
+}
+static int reason(void)                                           /* why no dump can run now, DU_L1_NONE if one can */
+{
+    if (DISK_ACTIVE) return DU_L1_DISK;
+    if (TAPE_RUN != 0 || ALBUM_STATE == 6 || ALBUM_STATE == 7) return DU_L1_TAPE;
+    return DU_L1_NONE;
+}
+static int reason_start(void)                                     /* and the room a whole dump needs (a read, no write) */
+{
+    const int why = reason();
+    return !why && op1_flash_free() < FREE_MIN ? DU_L1_FULL : why;
+}
+static const char *say(int why)
+{
+    return why == DU_L1_TAPE ? "L1 dump: stop the tape first" :
+           why == DU_L1_DISK ? "L1 dump: not in disk mode" :
+           why == DU_L1_FULL ? "L1 dump: flash full" :
+           why == DU_L1_RUNNING ? "L1 dump: already running" : "L1 dump failed";
+}
+static void failed(int why) { state = DU_L1_FAILED; last_why = (uint8_t)why; op1_toast(say(why)); }
+
+int kn_l1dump_ask(void)
+{
+    if (fd >= 0 || asked) { op1_toast(say(DU_L1_RUNNING)); return DU_L1_RUNNING; }
+    const int why = reason_start();
+    if (why) { op1_toast(say(why)); return why; }
+    state = DU_L1_BUSY; last_why = DU_L1_NONE; asked = 1;         /* the main loop writes the file */
+    return DU_L1_NONE;
 }
 
-static const char *busy(void)
+int kn_l1dump_state(int *why, uint32_t *done, uint32_t *total)
 {
-    if (DISK_ACTIVE) return "L1 dump: not in disk mode";
-    if (TAPE_RUN != 0 || ALBUM_STATE == 6 || ALBUM_STATE == 7) return "L1 dump: stop the tape first";
-    return 0;
+    *why = last_why;
+    *total = dump_size();
+    if (fd >= 0) {
+        *done = KN_L1DUMP_HDR + at_off;
+        for (unsigned i = 0; i < at_sec; i++) *done += sec[i].len;
+    } else *done = state == DU_L1_SAVED ? *total : 0;
+    return state;
 }
+
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
-static void stop(const char *why)                                 /* a dump cut short: no file stays */
+static void stop(int why)                                         /* a dump cut short: no file stays */
 {
     op1_file_close(fd);
     fd = -1;
     op1_file_unlink(KN_L1DUMP_PATH);
-    op1_toast(why);
+    failed(why);
 }
 static void start(void)
 {
-    const char *no = busy();
-    if (!no && op1_flash_free() < FREE_MIN) no = "L1 dump: flash full";
-    if (no) { op1_toast(no); return; }
+    const int why = reason_start();                               /* checked again: the tape may have started since */
+    if (why) { failed(why); return; }
     fd = op1_file_open(KN_L1DUMP_PATH, OP1_FILE_WRITE | OP1_FILE_CREATE | OP1_FILE_TRUNC);
-    if (fd < 0) { op1_toast("L1 dump failed"); return; }
+    if (fd < 0) { failed(DU_L1_IO); return; }
     for (unsigned i = 0; i < KN_L1DUMP_HDR; i++) buf[i] = 0;      /* the header's room, filled at the end */
-    if (op1_file_write(fd, buf, KN_L1DUMP_HDR) != (int)KN_L1DUMP_HDR) { stop("L1 dump failed"); return; }
+    if (op1_file_write(fd, buf, KN_L1DUMP_HDR) != (int)KN_L1DUMP_HDR) { stop(DU_L1_IO); return; }
     at_sec = 0; at_off = 0;
     for (unsigned i = 0; i < NSEC; i++) crc[i] = 0;
 }
@@ -118,20 +142,21 @@ void kn_l1dump_service(void)
 {
     if (asked) { asked = 0; if (fd < 0) start(); }
     if (fd < 0) return;
-    const char *why = busy();
+    const int why = reason();
     if (why) { stop(why); return; }
     const uint32_t left = sec[at_sec].len - at_off, n = left < CHUNK ? left : CHUNK;
     sec[at_sec].read(sec[at_sec].addr + at_off, buf, n);
     crc[at_sec] = du_crc32(crc[at_sec], buf, n);
-    if (op1_file_write(fd, buf, (int)n) != (int)n) { stop("L1 dump failed"); return; }
+    if (op1_file_write(fd, buf, (int)n) != (int)n) { stop(DU_L1_IO); return; }
     at_off += n;
     if (at_off < sec[at_sec].len) return;
     at_off = 0;
     if (++at_sec < NSEC) return;
-    if (!write_header()) { stop("L1 dump failed"); return; }
+    if (!write_header()) { stop(DU_L1_IO); return; }
     const int closed = op1_file_close(fd);
     fd = -1;
-    if (closed) { op1_file_unlink(KN_L1DUMP_PATH); op1_toast("L1 dump failed"); return; }
+    if (closed) { op1_file_unlink(KN_L1DUMP_PATH); failed(DU_L1_IO); return; }
+    state = DU_L1_SAVED; last_why = DU_L1_NONE;
     op1_toast("L1 dump saved");
 }
 
