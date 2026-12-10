@@ -51,7 +51,7 @@ static void callback(const op1_fx_stereo_t *fx, int fold, const int16_t *p)
         } else fx->mono.render(0, bus, p);
     }
     int32_t gl = 0, gr = 0;                                    /* R246's loop 1: the bus at the selected track's gains */
-    kn_side_gains(kn_side_host_track, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
+    kn_side_gains(kn_side_host_track, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
     for (int i = 0; i < 64; i++) {
         kn_side_host_tape[0][i] = kn_side_sat(tape0[0][i] + q15(bus[i], gl));
         kn_side_host_tape[1][i] = kn_side_sat(tape0[1][i] + q15(bus[i], gr));
@@ -98,7 +98,7 @@ int main(void)
         for (int n = 0; n < 200; n++) {
             fill(bus, 20000); memcpy(x, bus, sizeof x);
             gains_set(0x7FFF, n < 100 ? 0 : -0x4000);
-            int32_t gl, gr; kn_side_gains(0, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
+            int32_t gl, gr; kn_side_gains(0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
             callback(&FX_wide, KN_FOLD_MID, p);
             if (n == 0) continue;                              /* the first block fades in (check 4) */
             for (int i = 0; i < 64; i++) {
@@ -121,7 +121,7 @@ int main(void)
         const int32_t last_l = kn_side.dl[63], last_r = kn_side.dr[63];
         int16_t want[2][64];
         fill(bus, 20000);                                      /* the FX switched: no render this block */
-        int32_t gl, gr; kn_side_gains(0, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
+        int32_t gl, gr; kn_side_gains(0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
         for (int i = 0; i < 64; i++) {
             want[0][i] = kn_side_sat(q15(bus[i], gl) + (last_l * (63 - i) >> 6) * gl / 32768);
             want[1][i] = kn_side_sat(q15(bus[i], gr) + (last_r * (63 - i) >> 6) * gr / 32768);
@@ -205,7 +205,7 @@ int main(void)
             kn_side_host_track = n & 3;
             fill(bus, 32767); fill(tape0[0], 32767); fill(tape0[1], 32767);
             callback(n % 3 ? &FX_crush : 0, KN_FOLD_MONO, p);
-            int32_t gl, gr; kn_side_gains(n & 3, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
+            int32_t gl, gr; kn_side_gains(n & 3, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, kn_side_host_tl, &gl, &gr);
             for (int i = 0; i < 64; i++)
                 same &= kn_side_host_tape[0][i] == kn_side_sat(tape0[0][i] + q15(bus[i], gl)) &&
                         kn_side_host_tape[1][i] == kn_side_sat(tape0[1][i] + q15(bus[i], gr));
@@ -216,7 +216,7 @@ int main(void)
         memset(tape0, 0, sizeof tape0);
     }
 
-    /* 8. the monitor's gains: the selected track's, a linked pair's left track's (its pan a balance) */
+    /* 8. the monitor's gains: the selected track's, as R246's loop 1 adds the fold, on a linked pair too */
     {
         for (int t = 0; t < 4; t++) { kn_side_host_vol[t] = (int16_t)(8000 * (t + 1)); kn_side_host_lev[t] = 0x7FFF; kn_side_host_pan[t] = (int16_t)(-0x1000 * t); }
         kn_side_host_tl = 0x6000;
@@ -228,22 +228,18 @@ int main(void)
             el[t] = q15(q15(v, pl), 0x6000); er[t] = q15(q15(v, pr), 0x6000);
         }
         int ok = 1;
-        for (int t = 0; t < 4; t++) { ok &= kn_side_gains(t, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr) && gl == el[t] && gr == er[t]; }
-        CHECK(ok, "unlinked: each track's own gains");
-        kn_side_gains(1, 1, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr);
-        CHECK(gl == el[0] && gr == er[0], "1 + 2 linked, track 2 selected: track 1's gains");
-        kn_side_gains(3, 1, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr);
-        CHECK(gl == el[3] && gr == er[3], "1 + 2 linked, track 4: its own");
-        kn_side_gains(3, 2, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr);
-        CHECK(gl == el[2] && gr == er[2], "3 + 4 linked, track 4: track 3's");
-        CHECK(!kn_side_gains(4, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr) &&
-              !kn_side_gains(-1, 0, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr), "no track: no gains");
-        /* through the monitor: track 2 selected on a linked 1 + 2, the side at track 1's gains */
+        for (int t = 0; t < 4; t++) { ok &= kn_side_gains(t, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr) && gl == el[t] && gr == er[t]; }
+        CHECK(ok, "each track's own gains");
+        CHECK(!kn_side_gains(4, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr) &&
+              !kn_side_gains(-1, kn_side_host_vol, kn_side_host_lev, kn_side_host_pan, 0x6000, &gl, &gr), "no track: no gains");
+        /* through the monitor: track 2 selected on a linked 1 + 2 (STEFAN's screen), loop 1 adds the fold at track 2's
+         * gains, so the side goes there too: tape L / R are the FX's L and R at one set of gains */
         kn_pair_link = 1; kn_side_host_track = 1;
         kn_side.now = KN_SIDE_FX;
         for (int i = 0; i < 64; i++) { kn_side.dl[i] = 10000; kn_side.dr[i] = -10000; kn_side_host_tape[0][i] = kn_side_host_tape[1][i] = 0; }
         kn_side_monitor();
-        CHECK(kn_side_host_tape[0][5] == q15(10000, el[0]) && kn_side_host_tape[1][5] == q15(-10000, er[0]), "monitor: a pair's gains");
+        CHECK(kn_side_host_tape[0][5] == q15(10000, el[1]) && kn_side_host_tape[1][5] == q15(-10000, er[1]),
+              "monitor on a linked pair: the selected track's gains, as loop 1's");
         kn_pair_link = 0; kn_side_host_track = 0;
     }
 

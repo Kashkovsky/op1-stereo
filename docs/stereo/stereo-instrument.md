@@ -11,8 +11,8 @@ a slot (the owner's SISTER test).
   the instrument. The effect is heard in stereo on the live monitor, at the selected tape track's volume, pan (as a
   balance) and the input level, exactly where the mono FX sat before.
 - A take on a single tape track records the effect folded to mono. The fold is the plugin's own rule (table below).
-- With the tape's selected track in a linked pair (`stereo-pairs.md`), the monitor uses the pair's left track's gains,
-  as the pair plays.
+- With the tape's selected track in a linked pair (`stereo-pairs.md`), the monitor uses the selected track's gains,
+  as R246 adds the instrument there. Off STEFAN's screen that is the pair's left track.
 - Nothing changes with a stock FX, a mono plugin FX, or no FX in the slot. The tape output is bit for bit the same.
 - A take on a linked pair with STEFAN on records the effect in stereo: the left track gets the bus plus the FX's left
   difference, the right track the bus plus its right one (`stereo-pairs.md`, "With STEFAN on: stereo takes"). With
@@ -48,8 +48,8 @@ No new R246 patch site. R246's instrument bus `0xFF800BB4` stays mono, and its o
 3. R246's master mix stage, loop 1, adds the bus to tape L / R at the selected track's gains, as stock.
 4. `kennel/kn_tape.c` `ci_metro_render` (the metronome entry, right after loop 1) calls `kn_side_monitor` before
    `fr_capture`. It adds `dl` and `dr` to tape L / R at the same gains: volume x level x pan x the input level
-   `0x01B4EF6E`, the formula of `screens/fxroute.c` `fr_route_aux`. A linked pair uses its left track's gains
-   (`kn_pair_gains`). Tape L / R then hold the FX's L and R at the track's gains, within 1 LSB.
+   `0x01B4EF6E`, the formula of `screens/fxroute.c` `fr_route_aux`, on a linked pair too: loop 1 does not know the
+   pair, so the side goes where the fold went. Tape L / R then hold the FX's L and R at the track's gains, within 1 LSB.
 5. FX2 routing with the source "instrument" captures after that, so the master FX gets the stereo instrument.
 6. R246's record stage records the bus: the fold. STEFAN's writer (`tape/tm.c` `tm_record`), on a linked pair, writes
    bus + `dl` to the left track and bus + `dr` to the right track, each as a mono take of that side.
@@ -136,5 +136,5 @@ start, the FX render as `dispatcher.c` does it, loop 1, then `kn_side_monitor`. 
 dl = L and bus + dr = R exactly, a full-scale opposite pair too), tape L / R against the FX's L / R at the gains, the
 stale guard over 1,000 blocks of random old buffers, the fade in and out, the fold table (ours by name, anything else
 mono) and the slot rule (no stereo entry, shed, POST), the real juni_chorus, warble and crush (their slot bus equals their mono render), 5,000 blocks of
-mono FX bit for bit, and the pair gains. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later,
+mono FX bit for bit, and the gains on a linked pair. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later,
 latched, and width, then slot stereo, then a plugin. `stefan_rec_test.c` covers the stereo take (`stereo-pairs.md`, Tests).

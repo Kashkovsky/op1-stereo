@@ -82,13 +82,13 @@ static inline int kn_side_take(kn_side_t *s)
 
 static inline int32_t kn_side_q15(int32_t a, int32_t b) { return (a * b) >> 15; }
 /* the monitor's gains of the instrument on tape L / R: the selected track t's volume x level x pan x the input level
- * tl, as R246's loop 1 adds the bus (screens/fxroute.c fr_route_aux). A linked pair (kn_pairs.h kn_pair_gains): the
- * left track's gains, its pan as a balance. Returns 0 (no gains) for t outside 0..3 */
-static inline int kn_side_gains(int t, uint8_t link, const volatile int16_t *vol, const volatile int16_t *lev,
+ * tl, the gains R246's loop 1 adds the bus at (screens/fxroute.c fr_route_aux), so the side stays with the fold. On a
+ * linked pair too: loop 1 does not know the pair, and the selected track is the odd one except on STEFAN's screen.
+ * Returns 0 (no gains) for t outside 0..3 */
+static inline int kn_side_gains(int t, const volatile int16_t *vol, const volatile int16_t *lev,
                                 const volatile int16_t *pan, int32_t tl, int32_t *gl, int32_t *gr)
 {
     if (t < 0 || t > 3) return 0;
-    if (link >> (t >> 1) & 1) t &= ~1;
     const int32_t v = kn_side_q15(vol[t], lev[t]), p = pan[t];
     int32_t pl = 2 * (0x4000 - p), pr = 2 * (p + 0x4000);
     pl = pl > 0x7FFF ? 0x7FFF : pl < 0 ? 0 : pl; pr = pr > 0x7FFF ? 0x7FFF : pr < 0 ? 0 : pr;

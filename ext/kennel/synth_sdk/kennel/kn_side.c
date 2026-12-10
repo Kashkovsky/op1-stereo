@@ -1,7 +1,6 @@
 /* The stereo part of a stereo FX in the synth or drum slot: the block's state and the monitor (kn_side.h).
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #include "kn_side.h"
-#include "kn_pairs.h"
 #include "../kn_mem.h"
 
 kn_side_t kn_side;
@@ -32,6 +31,6 @@ kn_audio_text void kn_side_monitor(void)
 {
     if (!kn_side_take(&kn_side)) return;
     int32_t gl, gr;
-    if (kn_side_gains(TRACK, (uint8_t)(kn_pair_link & 3), T_VOL, T_LEV, T_PAN, TAPE_LVL, &gl, &gr))
+    if (kn_side_gains(TRACK, T_VOL, T_LEV, T_PAN, TAPE_LVL, &gl, &gr))
         kn_side_add(&kn_side, TAPE_L, TAPE_R, gl, gr);
 }
