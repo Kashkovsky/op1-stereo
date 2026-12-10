@@ -581,7 +581,7 @@ kn_audio_text static int slot_fold(int e)
     if (n != name) { rule = (uint8_t)kn_side_fold(n, kn_fx_shipped(e)); name = n; }
     return kn_side_slot(rule, op1_fx_stereo_renders[e] != 0, kn_side_shed, kn_bus_post_on(fx_pos));
 }
-static void fx_render_dispatch(void *self, int16_t *buf, const int16_t *params);
+static int fx_render_dispatch(void *self, int16_t *buf, const int16_t *params);
 kn_audio_text void fx_render(void *self, int16_t *buf, const int16_t *params)
 {
 #if KN_DIAG
@@ -590,8 +590,9 @@ kn_audio_text void fx_render(void *self, int16_t *buf, const int16_t *params)
     const uint32_t n0 = kd_nest0();
     uint32_t t0 = cycles_now();
     int16_t dry0 = buf[0];
-    fx_render_dispatch(self, buf, params);
-    kn_dc_mono(0x100u | kn_fx_ident(0) << 9, buf, dry0);       /* FX switch declick (kennel/kn_declick.c) */
+    const int fold = fx_render_dispatch(self, buf, params);
+    kn_dc_mono(0x100u | kn_fx_ident(0) << 9 | kn_side_dc_id(fold), buf, dry0);   /* FX switch declick (kennel/kn_declick.c),
+                                                                 * a slot FX's switch between its fold and mono render too */
     uint32_t c = cycles_now() - t0;
     sm_cy[SMC_FX] += c;
 #if KN_DIAG
@@ -603,14 +604,15 @@ kn_audio_text void fx_render(void *self, int16_t *buf, const int16_t *params)
     sm_fx_calls++;
     kn_bus_after_fx(buf);                                       /* a post-FX bus insert (kennel/kn_bus.c; timed there) */
 }
-kn_audio_text static void fx_render_dispatch(void *self, int16_t *buf, const int16_t *params)
+/* returns the slot's fold this block (KN_FOLD_MONO for the stock filter, a dry block, a mono render) */
+kn_audio_text static int fx_render_dispatch(void *self, int16_t *buf, const int16_t *params)
 {
     fx_sanitize();
     int n = params[4] - OP1_ENGINE_MAGIC;
     int e = fx_index(n);
-    if (!e) { fx_cur = 0; KD_T0(ts); FILTER_RENDER(self, buf, params); KD_LEAF(KD_SRC_R246, ts); return; }
+    if (!e) { fx_cur = 0; KD_T0(ts); FILTER_RENDER(self, buf, params); KD_LEAF(KD_SRC_R246, ts); return KN_FOLD_MONO; }
     int t = kn_fxpre_take(&fx_pre, &fx_pre_master, e, &fx_cur);
-    if (t < 0) return;                                           /* being initialised outside the callback: dry */
+    if (t < 0) return KN_FOLD_MONO;                              /* being initialised outside the callback: dry */
     if (t) { *(volatile uint32_t *)op1_fx_wrap[fx_pos % 3] = 0; op1_fxs[e]->init(fx_pos); kn_fx_init_stats[1]++; }
     const int fold = slot_fold(e);
     static int16_t r[OP1_FX_BLOCK];                              /* the stereo render's R (audio thread only) */
@@ -620,6 +622,7 @@ kn_audio_text static void fx_render_dispatch(void *self, int16_t *buf, const int
       const uint32_t c = cycles_now() - c0;
       kd_src(KD_SRC_FX(fx_pos & 1, e), c); budget(1, e, c); }
     if (fold != KN_FOLD_MONO) { kn_side_split(&kn_side, buf, r, fold); kn_side_ran = 1; }
+    return fold;
 }
 
 /* replacement for TE::shared::fx_types name compare @0x019AAD8E: entry "filter" also matches

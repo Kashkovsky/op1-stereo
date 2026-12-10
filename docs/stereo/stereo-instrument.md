@@ -33,7 +33,13 @@ name in `kn_side.h` `kn_side_fold`.
 - STEVE's wet copies are panned linearly, so in (L + R) / 2 its wet part is 6 dB lower than in the old mono render.
   Turn its MIX up for a single-track take.
 - A slot FX stays mono while the instrument's bus strip is set to POST and switched on: that insert processes the mono
-  bus only, so it would miss the stereo part.
+  bus only, so it would miss the stereo part. sister, father, plate, rackverb and steve run their mono render then.
+  juni_chorus and warble keep running their stereo entry with the right side dropped: the bus is their left side, which
+  is their mono render bit for bit, and their right delay line stays current, so the stereo that comes back when POST
+  goes off reads no stale audio (juni_chorus writes its right ring only in stereo).
+- Switching between a (L + R) / 2 fold and the mono render with no FX change (POST on or off, the CPU shed) is
+  declicked as an FX switch is: the bus's step is taken out over about 3 ms (`kn_side_dc_id` in the declick's identity).
+  The left-side folds never step.
 - After `FX stereo off: CPU` (below) the slot runs mono until another FX is picked in it.
 
 ## How it works
@@ -76,7 +82,8 @@ Total kennel overhead with a stereo slot FX: about 1.5k warm, 3.5k cold (0.3 to 
 overrun blocks in a row. The stereo render is the part the slot did not cost before, so it goes first:
 
 - Reached in a block where the slot FX ran stereo, the guard turns slot stereo off (`FX stereo off: CPU`) and restarts
-  the count. The slot FX runs its mono render from the next block, the side fades out over one block. A plugin is
+  the count. The slot FX runs its mono render from the next block, the side fades out over one block and the bus's
+  step is declicked. A plugin is
   bypassed only if 64 more overruns follow.
 - The tape width shed (`tape width off: CPU`, `stereo-fx.md`) still comes first when a WIDTH stage ran too. Then slot
   stereo, then a plugin.
@@ -135,6 +142,8 @@ Use headphones. Prepare a short synth part (a pluck or a chord stab) and an empt
 start, the FX render as `dispatcher.c` does it, loop 1, then `kn_side_monitor`. It covers the mid / side math (bus +
 dl = L and bus + dr = R exactly, a full-scale opposite pair too), tape L / R against the FX's L / R at the gains, the
 stale guard over 1,000 blocks of random old buffers, the fade in and out, the fold table (ours by name, anything else
-mono) and the slot rule (no stereo entry, shed, POST), the real juni_chorus, warble and crush (their slot bus equals their mono render), 5,000 blocks of
-mono FX bit for bit, and the gains on a linked pair. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later,
-latched, and width, then slot stereo, then a plugin. `stefan_rec_test.c` covers the stereo take (`stereo-pairs.md`, Tests).
+mono) and the slot rule (no stereo entry, shed, POST, juni_chorus and warble fed under POST), the real juni_chorus,
+warble and crush (their slot bus equals their mono render), 5,000 blocks of mono FX bit for bit, the gains on a linked
+pair, the declick of a fold / mono switch with no FX change, and juni_chorus's R after a POST stretch against a
+juni_chorus that never left stereo. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later, latched,
+and width, then slot stereo, then a plugin. `stefan_rec_test.c` covers the stereo take (`stereo-pairs.md`, Tests).

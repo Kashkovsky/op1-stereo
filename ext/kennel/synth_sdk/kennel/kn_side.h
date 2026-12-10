@@ -13,8 +13,11 @@
 #define KN_SIDE_N 64
 /* How a stereo FX folds into the mono bus: MID (L + R) / 2; LEFT its left side, which is its mono render bit for bit
  * (juni_chorus, warble: their two sides are opposite LFO phases, and (L + R) / 2 cancels most of the movement); MONO:
- * the mono render, no stereo (crush, ente: for a mono input their stereo entry gives L = R; every FX not listed). */
-enum { KN_FOLD_MID, KN_FOLD_LEFT, KN_FOLD_MONO };
+ * the mono render, no stereo (crush, ente: for a mono input their stereo entry gives L = R; every FX not listed).
+ * FEED (kn_side_slot only): a LEFT FX while a post-FX bus insert is on. Its stereo entry runs and the bus keeps its left
+ * side (its mono render, bit for bit), with no side: its right state stays current, so the side that comes back when
+ * the insert goes off reads no stale delay line (juni_chorus's right ring is written by its stereo entry only). */
+enum { KN_FOLD_MID, KN_FOLD_LEFT, KN_FOLD_MONO, KN_FOLD_FEED };
 /* a block's state: no side, the FX's side, or the fade of the last FX block's side to 0 (the FX stopped) */
 enum { KN_SIDE_NONE, KN_SIDE_FX, KN_SIDE_FADE };
 typedef struct {
@@ -47,8 +50,15 @@ static inline int kn_side_fold(const char *name, int shipped)
  * shed slot stereo, and while a post-FX bus insert is on (it processes the bus only, so it would miss the side) */
 static inline int kn_side_slot(int rule, int has_stereo, int shed, int post_on)
 {
-    return !has_stereo || shed || post_on ? KN_FOLD_MONO : rule;
+    if (!has_stereo || shed || rule == KN_FOLD_MONO) return KN_FOLD_MONO;
+    if (post_on) return rule == KN_FOLD_LEFT ? KN_FOLD_FEED : KN_FOLD_MONO;
+    return rule;
 }
+/* the slot FX's bit in the declick's identity (dispatcher.c fx_render, kennel/kn_declick.c kn_dc_mono): set while the
+ * bus holds a MID fold, which is not the FX's mono render. A switch between the two with no FX change (the shed, a
+ * post-FX insert going on or off) then counts as an FX switch, and its step is taken out the same way. LEFT and FEED
+ * give the mono render bit for bit: no step, no switch */
+static inline uint32_t kn_side_dc_id(int fold) { return fold == KN_FOLD_MID ? 0x80u : 0; }
 
 static inline int16_t kn_side_sat(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 
@@ -58,6 +68,7 @@ static inline void kn_side_block(kn_side_t *s) { s->prev = s->now; s->now = KN_S
  * (no FX side the block before) fades in over the block, as the bus's own switch declick does */
 static inline void kn_side_split(kn_side_t *s, int16_t *bus, const int16_t *r, int fold)
 {
+    if (fold == KN_FOLD_FEED) return;                /* the bus keeps the left side, no side this block */
     const int in = s->prev != KN_SIDE_FX;
     for (int i = 0; i < KN_SIDE_N; i++) {
         const int32_t l = bus[i], b = fold == KN_FOLD_LEFT ? l : (l + r[i]) >> 1;
