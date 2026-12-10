@@ -192,8 +192,7 @@ static int stefan;
 int op1_tape_stefan(void) { return stefan; }
 int op1_tape_transport(void) { return OP1_TAPE_STOPPED; }
 volatile uint8_t kn_rec_lanes;                           /* the lanes the take's writer wrote */
-static int hook_on, hook_calls;
-int kn_rec_hook(int o, int on) { (void)o; hook_calls++; hook_on = on; return 0; }
+int kn_rec_hook(int o, int on) { (void)o; (void)on; return 0; }   /* kennel/kn_rec.c (pairs_mix_test.c checks it) */
 int op1_tape_track(void) { return host_track; }
 int32_t op1_tape_pos_get(void) { return host_pos_q6 >> 6; }
 

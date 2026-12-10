@@ -16,7 +16,8 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
        DU_STAT = 12,                                            /* 12: CRC of the core file on the OP-1 (core patches) */
        DU_PRESET_APPLY = 13, DU_PRESET_LIST = 14,               /* 13, 14: presets applied live, the list (bit 32) */
        DU_L1DUMP = 15,                                          /* 15: the L1 dump file (op1-stereo, du_fs.dump_read) */
-       DU_L1MAKE = 16 };                                        /* 16: make one, and its state (du_fs.dump_ask; below) */
+       DU_L1MAKE = 16,                                          /* 16: make one, and its state (du_fs.dump_ask; below) */
+       DU_STATS = 17 };                                         /* 17: read a group of counters (du_fs.stats_read; below) */
 #define DU_CAP_INVENTORY  1                 /* HELLO reply byte 4 (after the u32 version): LIST / OFF_GET / OFF_SET */
 #define DU_CAP_PLUGINS    2                 /* plugins/ paths, DELETE, RESTART; LIST header has the core's CRC */
 #define DU_CAP_PATCH      4                 /* STAT, and OP1_vdk.ldr.knp: the new core as a patch of the one on disk */
@@ -43,6 +44,13 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
  * answers DU_OK with the state, except DU_E_FORMAT on a core without the command (as any action does, and as a
  * payload that is not the one action byte does): a host polls it until the state leaves DU_L1_BUSY, then reads the
  * file with L1DUMP. */
+/* STATS (op1-stereo, docs/stereo/stereo-pairs.md "Reading the counters"): u8 group -> u32 count, then count u32
+ * little-endian words, in a wide reply like LIST's. Read-only: it reads counters the firmware already keeps and
+ * changes nothing on the OP-1, so it is safe to poll while the unit plays or records. DU_E_FORMAT on a core without
+ * the command, on a group it does not know or cannot fit in DU_STATS_MAX words, and on a payload that is not the
+ * one group byte. */
+#define DU_STATS_MAX  16                                        /* words per group (a 70-byte message at 12) */
+enum { DU_STATS_REC = 0 };                                      /* group: kennel/kn_rec.c + tape/tm.c (KN_REC_STATS_N) */
 enum { DU_L1_STATUS = 0, DU_L1_START = 1 };                     /* action */
 enum { DU_L1_IDLE = 0, DU_L1_BUSY = 1, DU_L1_SAVED = 2, DU_L1_FAILED = 3 };   /* state: none asked for since boot,
                                                                  * being written, the file is there, the last one failed */
@@ -123,6 +131,9 @@ typedef struct {                            /* file system callbacks (firmware: 
      * the dump itself (kennel/kn_l1dump.h kn_l1dump_ask, kn_l1dump_state). */
     int (*dump_ask)(void *ctx);
     int (*dump_state)(void *ctx, int *why, uint32_t *done, uint32_t *total);
+    /* STATS (op1-stereo; 0 = not supported: format): group's counters into out (cap words); the word count, or -1
+     * for a group it does not know. Reads only (kennel/kn_rec.h kn_rec_stats). */
+    int (*stats_read)(void *ctx, int group, uint32_t *out, int cap);
 } du_fs;
 typedef struct {
     char path[DU_MAX_PATH];

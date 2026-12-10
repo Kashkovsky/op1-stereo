@@ -21,6 +21,7 @@
  * record hook is given back and the cache freed. Off is complete: no L1 change, no heap, nothing per block (fxroute.c / kn_tape.c test two bytes).
  * The tracks' settings (speed, loops, mute, stop) stay for the next on; a tape switch resets them (tm_tape_switch).
  *
+ * A toggle is refused while the tape or the album records (KN_STEFAN_EREC): see kn_stefan_set.
  * kn_stefan[6]: [0] 1 on, [1] the last kn_stefan_set result, [2] cache slots, [3] heap 0 free at the last on,
  * [4] the range's hash read at the last on, [5] the cache address.
  * Copyright (C) 2026 Hundekraft. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
@@ -55,6 +56,7 @@ extern void *(*tm_host_malloc)(uint32_t);
 extern void (*tm_host_free)(void *);
 extern uint32_t tm_host_heap_free;
 extern void tm_host_delay(void);                     /* stands in for a sleep: the test runs a block or the service */
+extern uint32_t tm_host_run, tm_host_album;          /* the transport the switch's guard reads */
 #define MALLOC(n)    tm_host_malloc(n)
 #define FREE(p)      tm_host_free(p)
 #define HEAP_FREE()  tm_host_heap_free
@@ -62,6 +64,8 @@ extern void tm_host_delay(void);                     /* stands in for a sleep: t
 #define DELAY()      tm_host_delay()
 #define CLI(m)       ((void)(m))
 #define STI(m)       ((void)(m))
+#define TAPE_RUN     tm_host_run                     /* the test drives the transport */
+#define ALBUM_STATE  tm_host_album
 #else
 uint32_t kn_heap0_free(void);                        /* kennel/kn_boot.c */
 #define MALLOC(n)    ((void *(*)(uint32_t))0x01A9F348)(n)
@@ -71,6 +75,8 @@ uint32_t kn_heap0_free(void);                        /* kennel/kn_boot.c */
 #define DELAY()      ((void (*)(int))0x0193E5C0)(2)  /* 2 ms (VDK_Sleep) */
 #define CLI(m)       __asm__ volatile ("cli %0;" : "=d"(m) : : "memory")
 #define STI(m)       __asm__ volatile ("sti %0;" : : "d"(m) : "memory")
+#define TAPE_RUN     (*(volatile uint32_t *)0xFF802960)   /* 1 while the tape records */
+#define ALBUM_STATE  (*(volatile int32_t  *)0xFF9002B4)   /* 6 / 7 while the album records (kennel/kn_tapes.c) */
 #endif
 
 static uint8_t rs_orig[TM_L1_ROOM];                  /* R246's range while the block is in */
@@ -138,7 +144,9 @@ static int stefan_on(void)
     tm_attach((int16_t *)m, n);
     for (int i = 0; i < NSITE; i++)
         if (!poke(i, 1)) { put_back(i + 1, 1); tm_detach(); FREE(m); return KN_STEFAN_EWRITE; }
-    if (kn_rec_hook(KN_REC_STEFAN, 1)) { put_back(NSITE, 1); tm_detach(); FREE(m); return KN_STEFAN_EWRITE; }
+    if (kn_rec_hook(KN_REC_STEFAN, 1)) {                         /* the wish goes back too, or nothing undoes it */
+        kn_rec_hook(KN_REC_STEFAN, 0); put_back(NSITE, 1); tm_detach(); FREE(m); return KN_STEFAN_EWRITE;
+    }
     cache = m;
     kn_stefan[2] = (uint32_t)n; kn_stefan[5] = (uint32_t)(uintptr_t)m;
     tm_on = 1;
@@ -161,10 +169,15 @@ static void stefan_off(void)
     kn_stefan[0] = 0; kn_stefan[2] = 0; kn_stefan[5] = 0;
 }
 
+/* A toggle hands the record call over between STEFAN's writer and kennel/kn_rec.c's, and changes which owners want
+ * the hook in L1 at all. A take latches its lanes at its first block, so a toggle inside one would leave the rest
+ * of that take with the other writer - at best one track of a pair, at worst a take the undo step does not cover.
+ * So it is refused while the tape or the album records, the same guard the link chord has (kennel/kn_pairs.c). */
 int kn_stefan_set(int on)
 {
     int r = 0;
-    if (on && !kn_stefan[0]) r = stefan_on();
+    if (!on != !kn_stefan[0] && (TAPE_RUN == 1 || ALBUM_STATE == 6 || ALBUM_STATE == 7)) r = KN_STEFAN_EREC;
+    else if (on && !kn_stefan[0]) r = stefan_on();
     else if (!on && kn_stefan[0]) stefan_off();
     kn_stefan[1] = (uint32_t)r;
     return r;

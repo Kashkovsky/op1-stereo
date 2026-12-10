@@ -1,9 +1,10 @@
 // Host test: tools/stereo/l1dump_fetch.html's two jobs against the device's real replies. l1dump_test wrote them:
 // l1dump_replies.bin (u32 offset, u8 length, the L1DUMP reply from devupd/du.c du_handle) next to the dump they came
 // from (l1dump_served.bin), and l1dump_make.bin (u8 action, u8 length, the L1MAKE reply) for the whole make exchange.
+// l1dump_stats.bin (u8 group, u8 length, the STATS reply) covers the page's third job, the read-only counters.
 // A fake MIDI port answers each request with the recorded reply, under the request's seq. Checks: Make dump asks once
 // and polls to the end, a refused or failed dump says why, the fetch assembles exactly the dump file, survives a lost
-// reply and a late one, and a firmware without the commands is reported.
+// reply and a late one, the stats come back whole, and a firmware without the commands is reported.
 // Usage: node tests/stereo/l1dump_fetch_test.mjs <out-dir> (tests/stereo/run.sh).
 // Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE).
 import { readFileSync } from 'node:fs';
@@ -71,7 +72,8 @@ const u32 = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24];
 const makeReply = (status, state, why, done = 0, total = 65584) =>            // one the device never gave (refusals)
   Uint8Array.from([0xF0, 0, 0x20, 0x76, 0x7D, 0x50, 0, 0,
                    ...ctx.pack7([status, state, why, ...u32(done), ...u32(total)]), 0xF7]);
-const shortReply = status => Uint8Array.from([0xF0, 0, 0x20, 0x76, 0x7D, 0x50, 0, 0, ...ctx.pack7([status]), 0xF7]);
+const shortReply = (status, cmd = 0x50) =>
+  Uint8Array.from([0xF0, 0, 0x20, 0x76, 0x7D, cmd, 0, 0, ...ctx.pack7([status]), 0xF7]);
 
 let polled = 0;
 const dev = maker(makeRecs.map(r => r.reply));
@@ -120,6 +122,22 @@ const e1 = await ctx.fetchDump(...Object.values(device({ status: 1 })).slice(0, 
 check(/no L1 dump command/.test(e1.message), `format status: ${e1.message}`);
 const e7 = await ctx.fetchDump(...Object.values(device({ status: 7 })).slice(0, 2), () => {}, 30).catch(e => e);
 check(/make one first/.test(e7.message), `I/O status: ${e7.message}`);
+
+// STATS: the device's own reply to the one group the page asks for (devupd/du.c DU_STATS, recorded by l1dump_test)
+const statsRec = readFileSync(`${out}/l1dump_stats.bin`);
+const statsReply = statsRec.subarray(2, 2 + statsRec[1]);
+const sd = maker([statsReply]);
+const words = await ctx.readStats(sd.input, sd.output, 30);
+const wantWords = Array.from({ length: 12 }, (_, i) => (i === 3 ? 0xFFFFFFFF : 0x01020300 + i));
+check(sd.actions.join() === '0', `one request for group 0: ${sd.actions.join()}`);
+check(words.join() === wantWords.join(), `the counters come back whole: ${words.join()}`);
+const text = ctx.statsText(words);
+check(/pair-writer blocks: 16909060/.test(text), `named lines: ${text.split('\n')[4]}`);
+check(/pair-writer cycles a block: 254 \(of 580499\)/.test(text), `cycles a block: ${text}`);
+const noStats = await ctx.readStats(...Object.values(maker([shortReply(1, 0x51)])).slice(0, 2), 30).catch(e => e);
+check(/no stats command/.test(noStats.message), `a core without STATS: ${noStats.message}`);
+const quiet = await ctx.readStats(...Object.values(maker([])).slice(0, 2), 5).catch(e => e);
+check(/no answer/.test(quiet.message), `unanswered stats: ${quiet.message}`);
 
 console.log(`${fails ? 'FAIL' : 'ok'}: ${checks} checks, ${fails} failed`);
 process.exit(fails ? 1 : 0);

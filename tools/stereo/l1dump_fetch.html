@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OP-1 L1 dump</title>
 <!-- Makes a dump on the OP-1 (devupd command 16, L1MAKE) and fetches kn_l1dump.bin over USB MIDI (command 15,
-     L1DUMP). Steps: docs/stereo/l1-dump.md.
+     L1DUMP), and reads the stereo-rec counters (command 17, STATS; read-only). Steps: docs/stereo/l1-dump.md and
+     docs/stereo/stereo-pairs.md "Reading the counters".
      Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). -->
 <style>
   :root { color-scheme: light dark; }
@@ -19,14 +20,16 @@
 <p>Makes <code>kn_l1dump.bin</code> on an OP-1 running the op1-stereo l1-dump firmware and copies it to this computer.
 Open this file in Chrome or Edge, close the hundekraft workshop page, connect the OP-1 by USB (not in disk mode) and
 stop its tape. <b>Make dump</b> asks the OP-1 for a dump and saves it here; <b>Fetch dump</b> only copies the dump that
-is already on the OP-1.</p>
+is already on the OP-1. <b>Read stereo-rec stats</b> reads counters only, so it is safe at any time, the tape
+running or recording included.</p>
 <p><button id="connect">Connect</button> from <select id="in"></select> to <select id="out"></select></p>
 <p><button id="make" disabled>Make dump</button> <button id="fetch" disabled>Fetch dump</button>
 <progress id="bar" value="0" max="1"></progress></p>
+<p><button id="stats" disabled>Read stereo-rec stats</button></p>
 <p id="log"></p>
 <script>
 'use strict';
-var HDR = [0xF0, 0x00, 0x20, 0x76, 0x7D], L1DUMP = 15, L1MAKE = 16, REPLY = 0x40;
+var HDR = [0xF0, 0x00, 0x20, 0x76, 0x7D], L1DUMP = 15, L1MAKE = 16, STATS = 17, REPLY = 0x40;
 var STATUS = { 1: 'this firmware has no L1 dump command: flash the l1-dump build',
                5: 'offset past the end', 7: 'no dump on the OP-1 (or one is being written): make one first' };
 var POLL = 0, START = 1;                                /* L1MAKE action (devupd/du.h) */
@@ -35,6 +38,13 @@ var RUNNING = 5;                                        /* L1MAKE why: a dump is
 var WHY = { 1: 'stop the tape first (it plays, records or winds, or the album records)',
             2: 'leave disk mode first', 3: 'the OP-1 has less than 8 MiB of flash free',
             4: 'a file write on the OP-1 failed', 5: 'the OP-1 is already making a dump' };
+
+var STATS_REC = 0;                                      /* STATS group (devupd/du.h DU_STATS_REC) */
+var STATS_NAME = ['hook owners (1 pairs, 2 STEFAN)', 'hook in L1', 'last hook result',
+                  'pair-writer cycles', 'pair-writer blocks', 'frames pointer refused',
+                  'lanes | link << 8 | STEFAN << 16', 'STEFAN cycles', 'STEFAN blocks', 'STEFAN chunk loads',
+                  'STEFAN samples written', 'STEFAN samples dropped'];
+var STATS_STATUS = { 1: 'this firmware has no stats command: flash the stereo-rec build' };
 
 function pack7(b) {                                     /* devupd/du.c du_pack7: 7 bytes -> MSB byte + 7 low halves */
   var o = [];
@@ -135,6 +145,28 @@ async function fetchDump(input, output, progress, ms) {   /* the whole file, as 
   return out;
 }
 
+/* STATS: read-only, so there is nothing to retry carefully about - five tries and report the words. */
+var statsSeq = 0;
+async function readStats(input, output, ms) {
+  var r = null;
+  for (var tries = 0; tries < 5 && !r; tries++) {
+    statsSeq = (statsSeq + 1) & 0x3FFF;
+    r = await exchange(input, output, message(STATS, statsSeq, [STATS_REC]), statsSeq, STATS, ms || 1000);
+  }
+  if (!r) throw new Error('no answer from the OP-1: is it connected by USB and out of disk mode?');
+  if (r.status) throw new Error(STATS_STATUS[r.status] || 'OP-1 status ' + r.status);
+  var n = r.total, w = [];
+  if (r.data.length < 4 * n) throw new Error('a short stats reply: ' + r.data.length + ' bytes for ' + n + ' words');
+  for (var i = 0; i < n; i++) w.push(le32(r.data, 4 * i));
+  return w;
+}
+function statsText(w) {
+  var lines = w.map(function (v, i) { return (STATS_NAME[i] || 'word ' + i) + ': ' + v; });
+  if (w.length > 4 && w[4]) lines.push('pair-writer cycles a block: ' + Math.round(w[3] / w[4]) + ' (of 580499)');
+  if (w.length > 8 && w[8]) lines.push('STEFAN cycles a block: ' + Math.round(w[7] / w[8]) + ' (of 580499)');
+  return lines.join('\n');
+}
+
 var ports = { in: [], out: [] };
 function log(t) { document.getElementById('log').textContent = t; }
 function fill(id, list) {
@@ -154,6 +186,7 @@ document.getElementById('connect').onclick = async function () {
     fill('in', ports.in); fill('out', ports.out);
     var none = !ports.in.length || !ports.out.length;
     document.getElementById('fetch').disabled = document.getElementById('make').disabled = none;
+    document.getElementById('stats').disabled = none;
     log(ports.in.length ? 'Connected. Pick the OP-1 in both lists, then Make dump.' : 'No MIDI ports: is the OP-1 connected?');
   } catch (e) { log('MIDI access refused: ' + e.message + '. Allow MIDI (SysEx) for this page and try again.'); }
 };
@@ -161,7 +194,10 @@ function picked() {
   return { input: ports.in[document.getElementById('in').value], output: ports.out[document.getElementById('out').value],
            bar: document.getElementById('bar') };
 }
-function busy(yes) { document.getElementById('fetch').disabled = document.getElementById('make').disabled = yes; }
+function busy(yes) {
+  document.getElementById('fetch').disabled = document.getElementById('make').disabled = yes;
+  document.getElementById('stats').disabled = yes;
+}
 async function saveDump(p) {                            /* the dump on the OP-1 -> the Downloads folder */
   var data = await fetchDump(p.input, p.output, function (n, t) { p.bar.max = t; p.bar.value = n; });
   var a = document.createElement('a');
@@ -184,6 +220,12 @@ document.getElementById('fetch').onclick = async function () {
   var p = picked();
   busy(true); log('Fetching...');
   try { await saveDump(p); } catch (e) { log('Failed: ' + e.message); }
+  busy(false);
+};
+document.getElementById('stats').onclick = async function () {
+  var p = picked();
+  busy(true); log('Reading...');
+  try { log(statsText(await readStats(p.input, p.output))); } catch (e) { log('Failed: ' + e.message); }
   busy(false);
 };
 </script>

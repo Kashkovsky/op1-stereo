@@ -39,8 +39,8 @@ volatile uint32_t kn_l1rt[6];
 /* host test: an L1 image to read and write (harness/l1rt_test.c) */
 uint8_t kn_l1rt_host_l1[0xC000];
 uint16_t kn_l1rt_host_blocks;
-int kn_l1rt_host_fail_write = -1;                        /* the n-th block write of a run drops its data (read-back test) */
-static int host_writes;
+int kn_l1rt_host_fail_write = -1;                        /* the kn_l1rt_host_writes-th block write drops its data */
+int kn_l1rt_host_writes;                                 /* block writes so far (a test sets the one above from it) */
 static void dtest_read(uint32_t a, uint32_t *d0, uint32_t *d1)
 {
     const uint8_t *p = kn_l1rt_host_l1 + (a - 0xFFA00000u);
@@ -49,7 +49,7 @@ static void dtest_read(uint32_t a, uint32_t *d0, uint32_t *d1)
 }
 static void dtest_write(uint32_t a, uint32_t d0, uint32_t d1)
 {
-    if (host_writes++ == kn_l1rt_host_fail_write) return;
+    if (kn_l1rt_host_writes++ == kn_l1rt_host_fail_write) return;
     uint8_t *p = kn_l1rt_host_l1 + (a - 0xFFA00000u);
     for (int i = 0; i < 4; i++) { p[i] = (uint8_t)(d0 >> (8 * i)); p[4 + i] = (uint8_t)(d1 >> (8 * i)); }
 }
@@ -170,7 +170,7 @@ void kn_l1rt_apply_table(const kn_l1rt_poke_t *pk, unsigned n)
 {
     kn_l1rt[0] = 0; kn_l1rt[1] = 0; kn_l1rt[2] = n; kn_l1rt[4] = 0;
 #ifdef OP1_HOST
-    host_writes = 0;
+    kn_l1rt_host_writes = 0;
 #endif
     kn_l1rt[5] = BLOCKS();
     if (kn_l1rt[5]) { kn_l1rt[1] = n; kn_l1rt[3] = 3; return; }

@@ -22,8 +22,20 @@ extern volatile int32_t kn_rec_state[3];
 /* the lanes the take in progress has written (bit t). kennel/kn_tape.c clears it at a take's start and adds the
  * pair's other clip row from it; both writers set it (this one and STEFAN's tape/tm.c). */
 extern volatile uint8_t kn_rec_lanes;
-/* the pair writer's cycles and blocks, for the resource monitor and the tests */
-extern volatile uint32_t kn_rec_cyc, kn_rec_blocks;
+/* the pair writer's cycles and blocks, and blocks whose input-frames pointer was not one of the three buffers
+ * below. Read on the unit with devupd's STATS command (docs/stereo/stereo-pairs.md "Reading the counters"). */
+extern volatile uint32_t kn_rec_cyc, kn_rec_blocks, kn_rec_badptr;
+
+/* The three buffers R246 points core_block_process's input-frames local at, each 64 frames of two int32 words,
+ * left then right, the sample in the top 16 bits (docs/stereo/r246-record-storage.md section 3). The hook splits
+ * the input only when the local holds one of them. */
+#define KN_REC_RX_A    0xFF800370u        /* codec RX ping-pong, first half */
+#define KN_REC_RX_B    0xFF800570u        /* .. second half */
+#define KN_REC_RX_USB  0x01AB2E2Cu        /* USB audio in */
+
+/* STATS group 0 (devupd/du.h DU_STATS): the counters above plus STEFAN's, as u32 words. kennel/kn_rec.c. */
+#define KN_REC_STATS_N 12
+int kn_rec_stats(uint32_t *out, int cap);
 
 /* the audio ISR's entry, from hook.S _kn_rec_site: bus = R246's mono bus, frames = core_block_process's
  * input-frames local (this block's stereo input frames, 0 with no input) */

@@ -38,6 +38,7 @@ int tm_scrubbing(void);
 #define KN_STEFAN_ENOMEM  -1                                     /* heap 0 has less than 1 MiB (+ reserve) to give */
 #define KN_STEFAN_EL1     -2                                     /* R246's L1 bytes differ (another firmware, a damaged image) */
 #define KN_STEFAN_EWRITE  -3                                     /* an L1 write did not read back (R246's bytes restored) */
+#define KN_STEFAN_EREC    -4                                     /* the tape or the album records: nothing changed */
 int kn_stefan_set(int on);
 void kn_stefan_service(void);                                    /* main loop: kn_stefan_req (test poke) */
 extern volatile uint8_t kn_stefan_req;                           /* 1 on, 2 off: done by the main loop */

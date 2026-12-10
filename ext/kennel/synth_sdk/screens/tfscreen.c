@@ -510,7 +510,8 @@ const char *tfs_toast_text(int r)                                /* kn_stefan_se
 {
     return r == KN_STEFAN_ENOMEM ? "STEFAN needs more memory"
          : r == KN_STEFAN_EL1    ? "STEFAN can't run on this firmware"
-         : r == KN_STEFAN_EWRITE ? "STEFAN could not start" : 0;
+         : r == KN_STEFAN_EWRITE ? "STEFAN could not start"
+         : r == KN_STEFAN_EREC   ? "stop recording first" : 0;
 }
 static int32_t sw_get(void) { return kn_stefan[0] != 0; }
 static void sw_set(int32_t on) { ui_req = on ? 1 : 2; }         /* KeyHandler: only asks */
@@ -519,6 +520,7 @@ static void apply(int on, int save)
 {
     const int r = kn_stefan_set(on);
     kn_stefan_res = r;
+    if (r == KN_STEFAN_EREC) { toast_wait = tfs_toast_text(r); return; }   /* refused: nothing changed, nothing saved */
     if (r) { toast_wait = tfs_toast_text(r); on = 0; }
     if (save) op1_setting_set("stefan", "on", on && !r);
     if (tm_on && !tm_sel_own) { tm_sel = (uint8_t)(SEL_TRACK & 3); sel = tm_sel; }   /* turned on: R246's selected track */

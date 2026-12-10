@@ -215,6 +215,19 @@ plugged in.
 When neither producer has a difference this block, both calls get the same bus pointer R246 would have passed, so
 the odd lane's take is bit for bit a stock take and the even lane's is the same audio.
 
+Each lane is saturated to 16 bits on its own, before R246's routine sees it. Two consequences, both of them the
+same as on STEFAN's writer and on the stereo tape bus (`stereo-fx.md`):
+
+- A source already near full scale clips on whichever side the difference pushes out, while the other side gets
+  the full swing. A bus at 32000 with a difference of 2000 records 32767 on one track and 30000 on the other. The
+  mono take of the same source would have recorded 32000 on one track. So a loud, wide source is 1 dB or so from
+  clipping where a mono take of it was not; the fix on the unit is the same as for any hot take, which is to turn
+  the record level down.
+- The difference is a halved integer subtraction, so a side that should be exactly half a bit lands on the even
+  value: the recovered L and R can each be 1 LSB off the input's own samples. That is -90 dBFS, below the codec's
+  own noise, and it cannot accumulate, because every block's difference is computed from that block's frames and
+  not from the last one.
+
 ### Where the hook lives
 
 - `hook.S` gets a 10-byte trampoline in `.l1tramp` (the free end of L1 instruction SRAM, `0xFFA0BFB4`, which had
@@ -228,8 +241,17 @@ the odd lane's take is bit for bit a stock take and the even lane's is the same 
   and reads it back, as `kennel/kn_l1rt.c` and `tape/tm_on.c` do. Two owners ask for it: STEFAN while it is on, and
   the pair link while any pair is linked. `tape/tm_on.c` no longer pokes those two sites itself, so the two writers
   cannot fight over them; it still owns the gather-head poke.
-- The link chord already does nothing while the tape or the album records, so the hook is never installed or taken
-  out during a take.
+- Neither owner can change its mind during a take: the link chord already does nothing while the tape or the album
+  records, and the STEFAN switch now refuses the same way (`kn_stefan_set` returns `KN_STEFAN_EREC`, the row toasts
+  `stop recording first`). Without that guard a toggle mid-take would hand the rest of the take to the other
+  writer, and a pair take would finish on one track.
+- The two owners ask from different threads: the link from the KeyHandler, STEFAN from the main loop. `kn_rec_hook`
+  does the owner's byte and the install that follows it with interrupts off, so a key that arrives inside the main
+  loop's call cannot leave the pokes and the "in L1" flag disagreeing. The section is two 4-byte DTEST reads and
+  two 4-byte DTEST writes, each of which `kennel/kn_l1rt.c` already masks interrupts for one 8-byte block at a
+  time, so this joins four short windows into one of a few microseconds against the block's 1.45 ms. Deferring the
+  link's install to the main loop was the alternative; it would need a request byte, a second path for the refused
+  toast, and would leave a window where the pair plays stereo but a take started in it is still mono.
 - The dispatcher picks the writer per block: STEFAN's `tm_rec_entry` while STEFAN is live, else the pair writer for
   a take whose lanes were latched at its start, else R246's own routine.
 
@@ -237,8 +259,8 @@ the odd lane's take is bit for bit a stock take and the even lane's is the same 
 
 - Two calls instead of one doubles the gain ramp, the resampler and the lane walk. At 1x that is about 2,700 cycles
   of the block's 580,499, under 0.5%; at the fastest varispeed, under 1%. **Inferred** from the instruction counts,
-  not measured: `kn_rec_cyc` and `kn_rec_blocks` on the resource monitor's tape page give the measured number on
-  the unit, and `cpu_shed_test.c` keeps the shed's own budget honest.
+  not measured: `kn_rec_cyc / kn_rec_blocks` is the measured number on the unit, read as below, and
+  `cpu_shed_test.c` keeps the shed's own budget honest.
 - Between the two calls the selected track `0xFF802964` briefly names the even track. Nothing else in an audio
   block reads it in that window (the monitor gains are taken earlier in the block, in `ci_metro_render`), but an
   interrupt that fired there and read it would see the even track.
@@ -251,6 +273,30 @@ the odd lane's take is bit for bit a stock take and the even lane's is the same 
   or the stock take would have crashed too. A wrong restore of `[0xFF80298C]` is the one way this design could
   freeze the unit rather than glitch, which is why `pairs_rec_test.c` drives a take with every one of the six words
   left out of the restore in turn and says what each one does.
+
+### Reading the counters
+
+There is no resource-monitor page for these. They are read over USB MIDI with devupd's `STATS` command (17), which
+reads the counters the firmware already keeps and writes nothing, so it is safe at any time, the tape recording
+included. Open `tools/stereo/l1dump_fetch.html` in Chrome or Edge (the same page that fetches an L1 dump), connect
+the OP-1 by USB, press **Connect**, pick it in both lists and press **Read stereo-rec stats**. The page prints the
+twelve words with their names and the two cycles-a-block figures.
+
+| Word | What it is |
+|---|---|
+| 0 | the hook's owners as bits: 1 the pair link, 2 STEFAN |
+| 1 | 1 while the two `CALL`s are in L1 |
+| 2 | the last `kn_rec_hook` result, as an unsigned word: 0 ok, 4294967295 (-1) R246's bytes differ, 4294967294 (-2) a write did not read back |
+| 3, 4 | the pair writer's cycles and blocks; 3 / 4 is cycles a block, against 580,499 |
+| 5 | blocks whose input-frames pointer was none of R246's three buffers (should stay 0) |
+| 6 | `kn_rec_lanes` \| link mask << 8 \| STEFAN << 16 |
+| 7, 8, 9 | STEFAN's cycles, blocks and chunk loads |
+| 10, 11 | samples a STEFAN take wrote and dropped |
+
+The command is the firmware's, not the page's: any SysEx tool can send `F0 00 20 76 7D 11 01 00 00 00 F7` (command
+0x11, sequence 1, the one group byte 0 packed as `00 00`) and read the reply, whose payload unpacks to a status
+byte, a u32 word count and that many u32 words (`devupd/du.h`, `DU_STATS`). A core without the command answers
+status 1.
 
 ## Hardware test checklist
 
@@ -328,6 +374,16 @@ something on track 3. Listen on headphones.
     boot). Make the stereo take, then look at page 7 again.
     - *Expected:* the line still reads `stk on`, never `stk trip guard hit`. Note `used N of M`: N stays clearly under M.
       Note the number with a mono take on one track too, for comparison.
+10s. **Counters.** After the takes above, read them (see "Reading the counters"): open
+    `tools/stereo/l1dump_fetch.html`, **Connect**, then **Read stereo-rec stats**.
+    - *Expected:* word 1 is 1 while a pair is linked and 0 with nothing linked and STEFAN off; word 2 is 0; word 5
+      stays 0. Note `pair-writer cycles a block`: it should be a few thousand of 580,499. Note it for a mono take
+      too (nothing linked, STEFAN off): then word 4 stops counting, because the stock path is not hooked.
+10g. **The switch during a take.** Start recording on the tape, and while it records turn STEFAN on from the
+    settings row (core page 1, white). Then stop, turn STEFAN on, start a STEFAN take and turn STEFAN off during it.
+    - *Expected:* both times a toast `stop recording first` and no change: the row snaps back to where it was and
+      the take carries on to its end on the writer it started with. Then with the tape stopped the switch works
+      as usual.
 11. **Per tape and power.** Switch to tape 2, then back to tape 1, then power-cycle.
     - *Expected:* tape 2 shows no link. Tape 1's link and bracket return each time.
 12. **Width on a linked track.** Turn on a tape strip WIDTH on track 1 (stereo-fx's WIDTH stop) while 1 + 2 are linked.
@@ -356,16 +412,19 @@ something on track 3. Listen on headphones.
 - **Clicks while linked, none unlinked.** The fast path's rounding is not the cause (LSB only). Check CPU with
   `tp_cyc / tp_nblk`.
 - **A STEFAN-off pair take lands on one track only.** The record hook is not in L1: the link toast would have said
-  `stereo takes off: no L1 hook`. `kn_rec_state` on the resource monitor's tape page says which owner asked and
-  what the write returned.
+  `stereo takes off: no L1 hook`. Read the counters (above): word 0 says which owners asked, word 1 whether the
+  pokes are in L1, word 2 what the last write returned.
 - **A STEFAN-off pair take sounds hollow, flammed or doubled on one side.** The second call is not getting the
   first call's state back. The per-lane filter history (the window tail) and the resampler phase are the two that
   colour the sound rather than move the take; `pairs_rec_test.c` covers both, so suspect a changed R246 address
   first. Note the tape speed: the phase only drifts at speeds whose resampling does not divide evenly.
 - **A pair take's two tracks have different lengths or one has no clip.** The write position or the take-started
   byte is not being put back. Report the take's length and the speed.
+- **The input is not split, but a slot FX still is.** The input-frames local is not where the hook expects it:
+  word 5 of the counters counts those blocks. Report it with the input source and mode.
 - **A crash screen during a pair take.** The resampler's sample-count assert. Report the tape speed, whether the
-  take had just started or stopped, and `kn_rec_blocks`: it is the one failure this design can turn into a freeze.
+  take had just started or stopped, and word 4 of the counters: it is the one failure this design can turn into a
+  freeze.
 
 ## Tests
 
@@ -387,6 +446,12 @@ forgets a pair lift. The pair tests:
   tracks 3 and 4 untouched, nothing outside the take's range, the dirty lanes and the extent; no side and Ear (the bus
   on both); an unlinked take against 3.3.2's writer bit for bit (`ref_tm_record_332.h`); the pair following its active
   track. `pairs_edit_test.c` adds the take's start and clip rows with STEFAN on and off.
+- `stefan_guard_test.c`: `kennel/kn_rec.c`'s install over `kennel/kn_l1rt.c`'s host L1 image, and the STEFAN
+  switch's guard. Either owner alone keeps the two `CALL`s in and both letting go takes them out; bytes that are
+  not R246's write nothing at all; a write that does not read back puts both sites back, the failed one included,
+  and leaves no owner wanting a hook that is not there. Then the switch refused while the tape records, the album
+  records and the album mixes down, in both directions, with nothing attached or poked, and a request for the state
+  it is already in never refused. `run.sh` greps `screens/tfscreen.c` for the row's toast text.
 - `pairs_rec_test.c`: a model of R246's own recorder (`model_r246_rec.h`: the five stages of `0xFFA06334` and the
   state it keeps between calls, with our own interpolation kernel) under `kennel/kn_rec.c`'s pair writer. A pair
   take against two mono takes of its sides, from either track of either pair, with the slot FX's side and the
@@ -394,8 +459,16 @@ forgets a pair lift. The pair tests:
   chunk), the other pair's tracks untouched, the extent, dirty lanes, flush requests, seam mask and write position
   equal to the mono takes'; punch-in; an unlinked take through one stock call; a centred source giving the odd lane
   a stock take; the input split for line and not for the mic or Ear; STEFAN live routing the block to
-  `tm_rec_entry` and leaving R246's state alone; each of the six state words left out of the restore in turn; and
-  the hook's two owners. `pairs_mix_test.c` adds the link asking for the hook and the toast when it is refused.
+  `tm_rec_entry` with R246's own bus (STEFAN's writer takes no frames, so a STEFAN take of the input stays centred)
+  and leaving R246's state alone; each of the six state words left out of the restore in turn; a hand-computed
+  fixture pinning the odd lane to L, the even lane to R, the sign of both sides and each lane's own clipping; the
+  input read only from R246's three buffers, with anything else counted; the twelve `STATS` words; and the hook's
+  two owners over the real L1 path. `pairs_mix_test.c` adds the link asking for the hook and the toast when it is
+  refused.
+- `l1dump_test.c` and `l1dump_fetch_test.mjs`: among the SysEx commands, `STATS` (group 0) - a core without it,
+  an unknown group, a payload that is not one byte, a group too wide for the reply, every word back whole including
+  one with all 32 bits set, and no flash written; then the fetch page's **Read stereo-rec stats** against the reply
+  the firmware gave.
 - `pairs_undo_test.c`: a model of the core's tape and clipboard API, with undo's edits asked for on its keys and run by
   its main-loop service. Bounce on a pair (below and past full scale), merge of a lift of all four, a pair lift merged
   and pasted onto either pair, one side of a pair, and a mono lift.

@@ -30,6 +30,10 @@ Making the dump takes about half a second: the OP-1 wrote `/yaffs2/user/kn_l1dum
 and a new dump replaces the old file. The fetch takes about 1025 SysEx messages of 64 bytes each. **Fetch dump** alone
 copies the dump that is already on the OP-1, without making a new one.
 
+The same page has a third button, **Read stereo-rec stats**, which sends devupd's `STATS` command (17) and prints
+the stereo-rec counters. It reads only, so unlike the dump it needs nothing stopped: see
+`stereo-pairs.md` "Reading the counters" for the words.
+
 The OP-1 refuses, or stops and removes the file. Either way no half dump stays and the page saves nothing:
 
 | Page | Toast | Cause |

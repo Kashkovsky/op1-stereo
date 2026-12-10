@@ -312,8 +312,9 @@ L1_TRAMP, L1_TRAMP_MAX = 0xFFA0BFB4, 0xFFA0C000 - 0xFFA0BFB4
 # three CALL pokes (each inside one 8-byte DTEST block: written atomically while audio runs).
 STEFAN_L1, STEFAN_L1_ROOM = 0xFFA01D60, 0xFFA020A8 - 0xFFA01D60
 STEFAN_POKES = {0xFFA06E04: ('tm_l1_tpskip', bytes.fromhex('30e41a00'))}   # tape_play_mix gather head: R0 = [SP + 0x68]
-# The tape record call (kennel/kn_rec.c): written by DTEST while a pair is linked or STEFAN is on, never at boot and
-# never into the LDR, so not in L1_PCCALLS / l1_patches.json either. Here for the collision check.
+# The tape record call (kennel/kn_rec.c): written by DTEST while a pair is linked or STEFAN is on, and so also on
+# the main loop's first pass when a tape already has a link saved (kn_pair_load). Never written into the LDR, so not
+# in L1_PCCALLS / l1_patches.json either. Here for the collision check.
 REC_POKES = {0xFFA0217A: ('l1_tramp_rec', bytes.fromhex('00e3dd20')),      # CALL tape_record_block 0xFFA06334
              0xFFA02DCA: ('l1_tramp_rec', bytes.fromhex('00e3b51a'))}      # .. the other call site
 assert all((a & 7) + len(o) <= 8 for a, (_, o) in {**STEFAN_POKES, **REC_POKES}.items())

@@ -4,7 +4,8 @@
  * the host see: the toasts, the one file and its bytes, and what the two commands answer.
  * Usage: l1dump_test [out-dir]: with out-dir, also writes kn_l1dump.bin (a good dump) and kn_l1dump_bad.bin (one byte
  * changed) there for tools/stereo/l1dump_check.py, and the recorded replies both commands gave
- * (l1dump_make.bin, l1dump_replies.bin, l1dump_served.bin) for l1dump_fetch_test.mjs (tests/stereo/run.sh).
+ * (l1dump_make.bin, l1dump_replies.bin, l1dump_served.bin, l1dump_stats.bin) for l1dump_fetch_test.mjs
+ * (tests/stereo/run.sh). It also covers DU_STATS, the read-only counter command.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
 #include "../../ext/kennel/synth_sdk/kennel/kn_l1dump.c"
@@ -357,6 +358,60 @@ static void test_sysex_make(const char *out)
     CHECK(m.done == 0 && find(KN_L1DUMP_PATH) < 0, "and no half file to fetch");
 }
 
+/* ---- STATS: read-only counters (devupd/du.c DU_STATS) ---- */
+static FILE *rec_stats;
+static uint32_t stats_words[DU_STATS_MAX];
+static int stats_n = 12, stats_group_ok = DU_STATS_REC;
+static int fs_stats_read(void *c, int group, uint32_t *out, int cap)
+{
+    (void)c;
+    if (group != stats_group_ok || stats_n > cap) return -1;
+    for (int i = 0; i < stats_n; i++) out[i] = stats_words[i];
+    return stats_n;
+}
+typedef struct { int status, group, n; uint32_t w[DU_STATS_MAX]; } stats_rep;
+static stats_rep du_stats_raw(du_session *s, const uint8_t *p, int n)
+{
+    uint8_t msg[DU_MAX_MSG], rep[DU_MAX_MSG], pl[DU_MAX_MSG];
+    const int r = du_handle(s, msg, du_build(msg, DU_STATS, 9, p, n), rep);
+    CHECK(r > 0 && r <= DU_USB_MAX_MSG && rep[5] == (DU_STATS | DU_REPLY), "reply: %d bytes, cmd %#x", r, rep[5]);
+    if (rec_stats && n == 1) { fputc(p[0], rec_stats); fputc(r, rec_stats); fwrite(rep, 1, (size_t)r, rec_stats); }
+    const int k = du_unpack7(rep + 8, r - 9, pl);
+    stats_rep m = { pl[0], (int)(uint8_t)p[0], k >= 5 ? (int)le32(pl + 1) : -1, { 0 } };
+    for (int i = 0; i < m.n && i < DU_STATS_MAX && 5 + 4 * i + 3 < k; i++) m.w[i] = le32(pl + 5 + 4 * i);
+    return m;
+}
+static stats_rep du_stats(du_session *s, int group) { const uint8_t g = (uint8_t)group; return du_stats_raw(s, &g, 1); }
+
+static void test_sysex_stats(const char *out)
+{
+    static const du_fs with = { .stats_read = fs_stats_read }, without = { 0 };
+    static du_session s;
+    du_init(&s, &without);
+    CHECK(du_stats(&s, DU_STATS_REC).status == DU_E_FORMAT, "a core without the stats command: format");
+    du_init(&s, &with);
+    CHECK(du_stats(&s, 1).status == DU_E_FORMAT, "a group the core does not know: format");
+    const uint8_t two[2] = { DU_STATS_REC, 0 };
+    CHECK(du_stats_raw(&s, two, 2).status == DU_E_FORMAT, "a payload that is not one byte: format");
+    const uint8_t none[1] = { 0 };
+    CHECK(du_stats_raw(&s, none, 0).status == DU_E_FORMAT, "an empty payload: format");
+    stats_n = DU_STATS_MAX + 1;                                         /* a group that would not fit the reply */
+    CHECK(du_stats(&s, DU_STATS_REC).status == DU_E_FORMAT, "more words than the reply holds: format");
+    stats_n = 12;
+
+    for (int i = 0; i < stats_n; i++) stats_words[i] = 0x01020300u + (uint32_t)i;
+    stats_words[3] = 0xFFFFFFFFu;                                       /* a counter that has wrapped: all 32 bits */
+    if (out) { char p[512]; snprintf(p, sizeof p, "%s/l1dump_stats.bin", out); rec_stats = fopen(p, "wb"); }
+    const int opens = opens_for_write, writes = write_calls;
+    stats_rep m = du_stats(&s, DU_STATS_REC);
+    if (rec_stats) { fclose(rec_stats); rec_stats = 0; }
+    CHECK(m.status == DU_OK && m.group == DU_STATS_REC && m.n == stats_n, "stats: ok, group %d, %d words", m.group, m.n);
+    int same = 1;
+    for (int i = 0; i < stats_n; i++) if (m.w[i] != stats_words[i]) same = 0;
+    CHECK(same, "every word comes back whole (word 3 %#x)", m.w[3]);
+    CHECK(opens_for_write == opens && write_calls == writes, "the stats command writes no flash");
+}
+
 int main(int argc, char **argv)
 {
     CHECK(ref_crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u, "reference CRC-32");
@@ -366,6 +421,7 @@ int main(int argc, char **argv)
     test_cut_short();
     test_sysex_read(argc > 1 ? argv[1] : 0);
     test_sysex_make(argc > 1 ? argv[1] : 0);
+    test_sysex_stats(argc > 1 ? argv[1] : 0);
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails != 0;
 }

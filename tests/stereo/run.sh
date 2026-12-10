@@ -9,10 +9,14 @@ flags="-O1 -g -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined
 printf 'clipboard header writers: '                  # one writer, op1_clipboard_write: it forgets a pair lift
 if grep -rnE '\*\) *0x01AA71[01][0-9A-Fa-f] *=[^=]' "$sdk" --include='*.c' --include='*.h'; then echo FAIL; exit 1; fi
 echo ok
+printf 'STEFAN switch toast: '                       # the row must name the refusal stefan_guard_test checks for
+grep -q 'KN_STEFAN_EREC.*"stop recording first"' "$sdk/screens/tfscreen.c" || { echo FAIL; exit 1; }
+echo ok
 fx="$sdk/plugins"
-for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_test pairs_edit_test pairs_undo_test cpu_shed_test slot_stereo_test stefan_rec_test pairs_rec_test l1dump_test; do
+for t in usbtrack_stereo_test tape_width_test strip_width_page_test pairs_mix_test pairs_edit_test pairs_undo_test cpu_shed_test slot_stereo_test stefan_rec_test pairs_rec_test stefan_guard_test l1dump_test; do
     extra=
     [ "$t" = slot_stereo_test ] && extra="$fx/juni_chorus/juni_chorus.c $fx/warble/warble.c $fx/warble/warble_dsp.c $fx/crush/crush.c $fx/crush/crush_dsp.c -Wno-unused-variable"
+    [ "$t" = stefan_guard_test ] && extra="$sdk/tape/tm_on.c"      # its own site table and poke: a second unit
     cc $flags "$root/tests/stereo/$t.c" $extra -o "$out/$t"
     printf '%s: ' "$t"
     "$out/$t" "$out" | tail -1

@@ -24,7 +24,7 @@ nothing.
 - The per-sample record write and the 4-track playback gather run in L1 code, which the LDR carries encrypted. An L1
   dump from a running unit (`l1-dump.md`) gives the plaintext, and the sections below are read from it. The record
   routine's only per-track input is the selected track `W[0xFF802964]`, so it can be run once per lane of a stereo
-  pair if the seven words and 36 bytes it keeps between calls are put back in between (the table in section 1).
+  pair if the six words and 36 bytes it keeps between calls are put back in between (the table in section 1).
   That is what `kennel/kn_rec.c` does.
 - The external input is stereo all the way to R246's own fold, which is a saturating sum of the codec's two
   channels. The bus therefore carries the input's mid, and a stereo take can recover each side by adding plus or

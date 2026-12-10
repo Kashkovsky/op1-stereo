@@ -779,7 +779,10 @@ _l1_tramp_rev:
  * caller and the caller's 12-byte argument area - where R246's record routine keeps its own three locals - is
  * exactly as that routine would find it. R1 and P1 are scratch in the C ABI.
  * _kn_rec_site runs with SP still core_block_process's (a CALL touches no stack), so [SP + 0x34] is that function's
- * input-frames local: this block's stereo input frames, 0 with no input (docs/stereo/r246-record-storage.md). */
+ * input-frames local: this block's stereo input frames, 0 with no input (docs/stereo/r246-record-storage.md).
+ * Nothing is read through it here. kn_rec.c checks the value against the three buffers R246 fills (KN_REC_RX_A /
+ * _RX_B / _RX_USB) and splits the input only for those, so a firmware that keeps that local somewhere else costs
+ * the input split and nothing more. */
 	.global _l1_tramp_rec
 	.align 2
 _l1_tramp_rec:

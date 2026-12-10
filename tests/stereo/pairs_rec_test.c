@@ -12,13 +12,29 @@
 #include <stdio.h>
 #include <string.h>
 #include "model_r246_rec.h"
+#include "../../ext/kennel/synth_sdk/kennel/kn_l1rt.c"         /* the host L1 image the two pokes go into */
 
 m_rec m_r;
 
 /* ---- the firmware kennel/kn_rec.c talks to ---- */
 static int stefan_live, stefan_calls, stock_calls;
-static void stefan_rec(void *b) { (void)b; stefan_calls++; }
-static void stock(void *b) { stock_calls++; m_rec_block(b); }
+static const void *stefan_bus;
+static void stefan_rec(void *b) { stefan_calls++; stefan_bus = b; }
+/* the lane buses R246's routine was handed, with the track it was told to write: the hand-computed fixture reads
+ * these instead of the tape, so what it pins is kn_rec.c's arithmetic and nothing of the model's */
+static int cap_on, cap_n;
+static int16_t cap_bus[4][64];
+static uint32_t cap_sel[4];
+static void stock(void *b)
+{
+    stock_calls++;
+    if (cap_on && cap_n < 4) { memcpy(cap_bus[cap_n], b, sizeof cap_bus[0]); cap_sel[cap_n] = m_r.sel; cap_n++; }
+    m_rec_block(b);
+}
+/* the three buffers R246 points its input-frames local at, here the test's own (kn_rec.c KN_REC_FRAMES_OK) */
+static int32_t rx_a[128], rx_b[128], rx_usb[128];
+#define KN_REC_FRAMES_OK(a) ((a) == (uint32_t)(uintptr_t)rx_a || (a) == (uint32_t)(uintptr_t)rx_b \
+                          || (a) == (uint32_t)(uintptr_t)rx_usb)
 static uint32_t host_in_mode, host_in_src = 1;                  /* mode 0, line in */
 #define REC_STOCK(b)  stock(b)
 #define TAPE_RUN      m_r.run
@@ -39,10 +55,29 @@ static uint32_t host_in_mode, host_in_src = 1;                  /* mode 0, line 
 volatile uint8_t kn_pair_link;
 kn_side_t kn_side;
 volatile uint8_t kn_side_ran, kn_side_shed;
+volatile uint32_t tm_cyc, tm_blocks, tm_loads, tm_rec_written, tm_rec_missed;   /* tape/tm.c, for kn_rec_stats */
+volatile uint8_t tm_on;
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); \
     printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+/* R246's two CALL sites in kennel/kn_l1rt.c's host L1 image (kennel/kn_rec.c's site table) */
+#define SITE_A 0xFFA0217Au
+#define SITE_B 0xFFA02DCAu
+static const uint8_t orig_a[4] = { 0x00, 0xE3, 0xDD, 0x20 }, orig_b[4] = { 0x00, 0xE3, 0xB5, 0x1A };
+static void l1_reset(void)
+{
+    memset(kn_l1rt_host_l1, 0x11, sizeof kn_l1rt_host_l1);
+    memcpy(kn_l1rt_host_l1 + (SITE_A - 0xFFA00000u), orig_a, 4);
+    memcpy(kn_l1rt_host_l1 + (SITE_B - 0xFFA00000u), orig_b, 4);
+    kn_l1rt_host_blocks = 0; kn_l1rt_host_fail_write = -1;
+}
+static int l1_stock(void)
+{
+    return !memcmp(kn_l1rt_host_l1 + (SITE_A - 0xFFA00000u), orig_a, 4)
+        && !memcmp(kn_l1rt_host_l1 + (SITE_B - 0xFFA00000u), orig_b, 4);
+}
 
 static uint32_t rng = 20261210;
 static int32_t rnd(void) { rng = rng * 1664525u + 1013904223u; return (int32_t)(rng >> 1); }
@@ -117,7 +152,10 @@ static void run_block(const take *k, int b, const int16_t *b_in)
     m_r.run = (uint32_t)(b >= k->start_blk && b < k->stop_blk ? 1 : 2);
     if (k->flip_at >= 0 && b >= k->flip_at) { m_r.rate = -0x1000; m_r.neg[0] = m_r.neg[1] = 0; }
     side_set(b);
-    kn_rec_block((void *)b_in, side_in ? frames[b] : 0);
+    /* the frames where R246 puts them: the codec RX ping-pong, a different half each block */
+    int32_t *rx = 0;
+    if (side_in) { rx = b & 1 ? rx_b : rx_a; memcpy(rx, frames[b], sizeof rx_a); }
+    kn_rec_block((void *)b_in, rx);
     m_r.head += k->flip_at >= 0 && b >= k->flip_at ? -k->step : k->step;
 }
 
@@ -191,6 +229,7 @@ static void compare(const char *name, const take *k, int sel)
 int main(void)
 {
     gen();
+    l1_reset();
     static m_tape tp, tl, tr;
     const take plain = { 0x1000, 20, 2, 18, FIRST_CHUNK * M_CHUNK * 64 + 0x800, -1, -1, 0, 0, 0 };
 
@@ -281,6 +320,9 @@ int main(void)
       rec_reset(&tp, &k); m_r.sel = 1; kn_pair_link = 1; stefan_live = 1; stefan_calls = stock_calls = 0;
       for (int b = 0; b < k.nblk; b++) run_block(&k, b, bus[b]);
       CHECK(stefan_calls == k.nblk && stock_calls == 0, "STEFAN: %d of %d blocks", stefan_calls, k.nblk);
+      /* STEFAN's writer takes one bus and no frames, so a STEFAN take of the external input stays centred: the
+       * block it is handed is R246's own bus, never a split lane bus (docs/stereo/stereo-pairs.md). */
+      CHECK(stefan_bus == (const void *)bus[k.nblk - 1], "STEFAN: the bus was split before it got there");
       CHECK(m_r.sel == 1 && m_r.written == k.head0 - 0x800 && !m_r.started, "STEFAN: R246's state moved");
       CHECK(m_lane_silent(&tp, 0) && m_lane_silent(&tp, 1), "STEFAN: a lane was written");
       stefan_live = 0; }
@@ -317,13 +359,95 @@ int main(void)
             kn_rec_skip = 0;
         } }
 
-    /* 12. the hook's install: one L1 poke for either owner, out again only when both let go */
-    { CHECK(!kn_rec_hook(KN_REC_PAIRS, 1) && kn_rec_host_installed, "install: pairs");
-      CHECK(!kn_rec_hook(KN_REC_STEFAN, 1) && kn_rec_host_installed, "install: STEFAN too");
-      CHECK(!kn_rec_hook(KN_REC_PAIRS, 0) && kn_rec_host_installed, "install: STEFAN still wants it");
-      CHECK(!kn_rec_hook(KN_REC_STEFAN, 0) && !kn_rec_host_installed, "install: out again");
+    /* 12. hand-computed: the odd lane gets L, the even lane R, and each lane saturates on its own.
+     *     R246's fold is a saturating sum halved into the bus, so a source at L = +a, R = -a leaves the bus at 0
+     *     and the halved difference is a: the odd lane's bus must read +a and the even lane's -a. */
+    { take k = plain; k.nblk = 6; k.start_blk = 2; k.stop_blk = 6;
+      side_fx = 0; side_in = 1; host_in_mode = 0; host_in_src = 1;
+      struct { const char *name; int l, r, bus, dl, dr, want0, want1; } f[] = {
+          { "a hard-panned pair",   1000,  -1000,     0,    0,    0,  1000, -1000 },
+          { "left only",            2000,      0,  1000,    0,    0,  2000,     0 },
+          { "right only",              0,  -4000, -2000,    0,    0,     0, -4000 },
+          { "centred",              1500,   1500,  1500,    0,    0,  1500,  1500 },
+          { "the slot FX's side",      0,      0,   100,  500, -700,   600,  -600 },
+          { "both sources",          600,   -600,   200,  500, -700,  1300, -1100 },
+          { "the odd lane clips",   2000,  -2000, 32000,    0,    0, 32767, 30000 },
+          { "the even lane clips", -2000,   2000,-32000,    0,    0,-32768,-30000 },
+      };
+      for (int c = 0; c < (int)(sizeof f / sizeof f[0]); c++) {
+          static int16_t one[64];
+          side_fx = f[c].dl || f[c].dr;
+          for (int i = 0; i < 64; i++) {
+              one[i] = (int16_t)f[c].bus;
+              rx_a[2 * i] = up16((int16_t)f[c].l); rx_a[2 * i + 1] = up16((int16_t)f[c].r);
+              sdl[2][i] = f[c].dl; sdr[2][i] = f[c].dr;
+          }
+          rec_reset(&tp, &k); m_r.sel = 0; kn_pair_link = 1;
+          for (int b = 0; b < 3; b++) {                          /* block 2 is the take's first, and the one read */
+              m_r.run = (uint32_t)(b >= k.start_blk ? 1 : 2);
+              if (b == k.start_blk) { cap_on = 1; cap_n = 0; }
+              side_set(2);
+              kn_rec_block((void *)one, rx_a);
+              m_r.head += k.step;
+          }
+          cap_on = 0;
+          CHECK(cap_n == 2, "%s: %d calls", f[c].name, cap_n);
+          CHECK(cap_sel[0] == 0 && cap_sel[1] == 1, "%s: tracks %u then %u", f[c].name, cap_sel[0], cap_sel[1]);
+          CHECK(cap_bus[0][0] == f[c].want0 && cap_bus[0][63] == f[c].want0,
+                "%s: the odd lane got %d, want %d", f[c].name, cap_bus[0][0], f[c].want0);
+          CHECK(cap_bus[1][0] == f[c].want1 && cap_bus[1][63] == f[c].want1,
+                "%s: the even lane got %d, want %d", f[c].name, cap_bus[1][0], f[c].want1);
+      }
+      gen(); side_fx = 0; side_in = 0; }
+
+    /* 13. the frames pointer: only R246's own three buffers are read, and anything else is counted */
+    { take k = plain; k.nblk = 5; k.start_blk = 2; k.stop_blk = 5;
+      static int16_t one[64];
+      static int32_t other[128];
+      side_fx = 0; side_in = 1; host_in_mode = 0; host_in_src = 1;
+      int32_t *const buf[4] = { rx_a, rx_b, rx_usb, other };
+      for (int i = 0; i < 64; i++) one[i] = 0;
+      for (int c = 0; c < 4; c++) {
+          for (int i = 0; i < 64; i++) { buf[c][2 * i] = up16(1000); buf[c][2 * i + 1] = up16(-1000); }
+          rec_reset(&tp, &k); m_r.sel = 0; kn_pair_link = 1;
+          uint32_t bad0 = 0;
+          for (int b = 0; b < 3; b++) { m_r.run = (uint32_t)(b >= 2 ? 1 : 2); side_set(0);
+                                        if (b == 2) { cap_on = 1; cap_n = 0; bad0 = kn_rec_badptr; }
+                                        kn_rec_block((void *)one, buf[c]); m_r.head += k.step; }
+          cap_on = 0;
+          const int split = cap_bus[0][0] == 1000 && cap_bus[1][0] == -1000;
+          CHECK(c < 3 ? split : !split, "buffer %d: split %d", c, split);
+          CHECK(kn_rec_badptr - bad0 == (c < 3 ? 0u : 1u), "buffer %d: %u refused", c, kn_rec_badptr - bad0);
+      }
+      CHECK(KN_REC_RX_A == 0xFF800370u && KN_REC_RX_B == 0xFF800570u && KN_REC_RX_USB == 0x01AB2E2Cu,
+            "the three buffer addresses the dump gave");
+      gen(); side_in = 0; }
+
+    /* 14. the counters devupd's STATS command reads (devupd/du.h DU_STATS, group 0) */
+    { uint32_t w[KN_REC_STATS_N + 1];
+      CHECK(kn_rec_stats(w, KN_REC_STATS_N - 1) == -1, "a reply too small for the group: refused");
+      kn_rec_cyc = 1234; kn_rec_blocks = 56; kn_rec_badptr = 7;
+      kn_rec_lanes = 3; kn_pair_link = 2; tm_on = 1;
+      tm_cyc = 11; tm_blocks = 12; tm_loads = 13; tm_rec_written = 14; tm_rec_missed = 15;
+      kn_rec_hook(KN_REC_PAIRS, 1);
+      CHECK(kn_rec_stats(w, KN_REC_STATS_N) == KN_REC_STATS_N, "every word fits");
+      CHECK(w[0] == 1 && w[1] == 1 && w[2] == 0, "the hook's own three: %u %u %u", w[0], w[1], w[2]);
+      CHECK(w[3] == 1234 && w[4] == 56 && w[5] == 7, "the pair writer's: %u %u %u", w[3], w[4], w[5]);
+      CHECK(w[6] == (3u | 2u << 8 | 1u << 16), "lanes, link and STEFAN packed: %#x", w[6]);
+      CHECK(w[7] == 11 && w[8] == 12 && w[9] == 13 && w[10] == 14 && w[11] == 15, "STEFAN's five");
+      kn_rec_hook(KN_REC_PAIRS, 0);
+      kn_rec_lanes = 0; kn_pair_link = 0; tm_on = 0; }
+
+    /* 15. the hook's install, through the real L1 path: one poke pair for either owner, out again when both let go.
+     *     stefan_guard_test.c carries the refusals and the rollbacks. */
+    { l1_reset();
+      CHECK(l1_stock(), "install: R246's bytes to start with");
+      CHECK(!kn_rec_hook(KN_REC_PAIRS, 1) && !l1_stock(), "install: pairs");
+      CHECK(!kn_rec_hook(KN_REC_STEFAN, 1) && !l1_stock(), "install: STEFAN too");
+      CHECK(!kn_rec_hook(KN_REC_PAIRS, 0) && !l1_stock(), "install: STEFAN still wants it");
+      CHECK(!kn_rec_hook(KN_REC_STEFAN, 0) && l1_stock(), "install: out again");
       CHECK(kn_rec_state[0] == 0 && kn_rec_state[1] == 0, "install: state %d %d", kn_rec_state[0], kn_rec_state[1]);
-      CHECK(!kn_rec_hook(KN_REC_OWNERS, 1) && !kn_rec_host_installed, "install: an owner out of range"); }
+      CHECK(!kn_rec_hook(KN_REC_OWNERS, 1) && l1_stock(), "install: an owner out of range"); }
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails != 0;
