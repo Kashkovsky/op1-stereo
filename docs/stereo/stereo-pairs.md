@@ -260,9 +260,11 @@ same as on STEFAN's writer and on the stereo tape bus (`stereo-fx.md`):
 
 ### Cost and limits
 
-- Two calls instead of one doubles the gain ramp, the resampler and the lane walk. At 1x that is about 2,700 cycles
-  of the block's 580,499, under 0.5%; at the fastest varispeed, under 1%. **Inferred** from the instruction counts,
-  not measured: `kn_rec_cyc / kn_rec_blocks` is the measured number on the unit, read as below, and
+- Two calls instead of one doubles the gain ramp, the resampler and the lane walk. **Measured** on the unit
+  (2026-12-10, test build 4, a 1 + 2 pair, STEFAN off, 5,291 blocks): 19,864 cycles a block of the block's 580,499,
+  3.4%. That is about seven times the 2,700 first inferred from the instruction counts; the stub, the state
+  snapshot and the cycle reads were not in that count. STEFAN's writer measured 15,727 a block (2.7%) on the same
+  unit, with no samples dropped. `kn_rec_cyc / kn_rec_blocks` is the number, read as below, and
   `cpu_shed_test.c` keeps the shed's own budget honest.
 - Between the two calls the selected track `0xFF802964` briefly names the even track. Nothing else in an audio
   block reads it in that window (the monitor gains are taken earlier in the block, in `ci_metro_render`), but an
@@ -380,7 +382,7 @@ something on track 3. Listen on headphones.
 10s. **Counters.** After the takes above, read them (see "Reading the counters"): open
     `tools/stereo/l1dump_fetch.html`, **Connect**, then **Read stereo-rec stats**.
     - *Expected:* word 1 is 1 while a pair is linked and 0 with nothing linked and STEFAN off; word 2 is 0; word 5
-      stays 0. Note `pair-writer cycles a block`: it should be a few thousand of 580,499. Note it for a mono take
+      stays 0. Note `pair-writer cycles a block`: the unit measured 19,864 of 580,499 (3.4%); much more than that is a regression. Note it for a mono take
       too (nothing linked, STEFAN off): then word 4 stops counting, because the stock path is not hooked.
 10g. **The switch during a take.** Start recording on the tape, and while it records turn STEFAN on from the
     settings row (core page 1, white). Then stop, turn STEFAN on, start a STEFAN take and turn STEFAN off during it.
