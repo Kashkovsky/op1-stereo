@@ -394,10 +394,14 @@ static void pair_lift(int ch, int32_t start, int32_t stop)
                                                        * takes stop - start + 1 samples: a side holds PAIR_HALF */
     int16_t *slots[4] = { 0, 0, 0, 0 };
     slots[p] = pair_buf();
+    static char kept[] = "linked lift: track 1 clips kept";
     in_clip_event = 1;
     edit_event(OP1_TAPE_LIFT, p, 1, start, stop, -1, 0);
     CLIP_LIFT(p, start, stop, slots);
-    kn_clips_cut(p, start, stop);
+    if (kn_clips_cut(p, start, stop)) {               /* its audio is lifted, a clip row over it is not: said so */
+        kept[sizeof "linked lift: track " - 1] = (char)('1' + p);
+        op1_toast(kept);
+    }
     edit_event(OP1_TAPE_LIFT, p, 0, start, stop, -1, 0);
     in_clip_event = 0;
     pc_ch = (int8_t)ch; pc_side = (uint8_t)(ch & 1); pc_len = stop - start;

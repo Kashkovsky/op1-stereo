@@ -87,26 +87,26 @@ int op1_tape_clips_set(int track, const op1_tape_clip *clips, int n)
 /* Linked pairs (kennel/kn_tape.c pair_lift, inside R246's lift command): the track's clips without [start, stop), as a
  * lift of that range leaves them. A clip inside goes (R246's row removal by id, as the lift command does), one across
  * an end keeps its part outside when that part is at least the minimum clip length. No queue check: it runs inside the
- * clipboard command. Returns the rows removed, -1 while recording. */
+ * clipboard command. Returns 0 when every clip is cut, 1 when one is left as it is (no free row for its two parts), -1
+ * while recording (nothing cut). */
 int kn_clips_cut(int track, int32_t start, int32_t stop)
 {
     if (track < 0 || track > 3 || stop <= start || TAPE_RUN == 1) return -1;
     void *pool = CLIPS_INSTANCE();
     const int32_t min = MIN_CLIP;
-    int n = 0;
+    int left = 0;
     for (int id = 0; id < POOL_MAX; id++) {
         if (!HAS(pool, id) || REC(pool, id)[0] != track) continue;
         const int32_t a = REC(pool, id)[1], b = REC(pool, id)[2];
         if (b <= start || a >= stop) continue;
         const int keep_l = start - a >= min, keep_r = b - stop >= min;
-        if (keep_l + keep_r > FREE_N(pool) + 1) continue;   /* no row for the parts: left as it is */
+        if (keep_l + keep_r > FREE_N(pool) + 1) { left = 1; continue; }   /* no row for the parts: left as it is */
         CLIPS_REMOVE_ID(pool, id);
-        n++;
         if (keep_l) { const int32_t c[3] = { track, a, start }; CLIPS_ADD(pool, c); }
         if (keep_r) { const int32_t c[3] = { track, stop, b }; CLIPS_ADD(pool, c); }
         id = -1;                                        /* the rows moved: from the start (parts never match again) */
     }
-    return n;
+    return left;
 }
 /* the longest clip of the track that holds pos (start <= pos <= stop), 0 none (kennel/kn_pairs.c: the lift key) */
 int32_t kn_clip_len_at(int track, int32_t pos)

@@ -291,6 +291,21 @@ int main(void)
     CHECK(is(1, A - 20000, 20000, 1, A - 20000) && is(1, B + 1, 99, 1, B + 1) && trk(1)[B] == 0,
           "partner cut: audio outside the range kept (R246's lift zeros the sample at stop too)");
 
+    /* 4b. a partner clip the cut has to leave (no free row for its two parts), or a cut refused (recording): the
+     *     audio is lifted, the row stays over it, and a toast says so */
+    reset(); record(0, A, B); record(1, A - 20000, B + 20000); kn_pair_link = 1;
+    for (int id = 0; id < 512; id++) if (!P_HAS(id)) { P_HAS(id) = 1; P_REC(id)[0] = 3; P_REC(id)[1] = 0; P_REC(id)[2] = 0; P_FREE--; }
+    lift(0, A + 10);
+    CHECK(is(1, A, L, -1, 0) && clips_of(1, cl) == 1 && cl[0][0] == A - 20000 && cl[0][1] == B + 20000, "no row for the parts: the clip kept");
+    CHECK(toasts == 1 && !strcmp(last_toast, "linked lift: track 2 clips kept"), "no row for the parts: said so (%d)", toasts);
+    reset(); record(2, A, B); record(3, A, B); kn_pair_link = 2; host_run = 1;
+    lift(2, A + 10);
+    CHECK(clips_of(3, cl) == 1 && toasts == 1 && !strcmp(last_toast, "linked lift: track 4 clips kept"), "the cut refused: said so");
+    host_run = 0;
+    reset(); record(0, A, B); record(1, A - 20000, B + 20000); kn_pair_link = 1;
+    lift(0, A + 10);
+    CHECK(clips_of(1, cl) == 2 && toasts == 0, "rows free: both parts, no toast");
+
     /* 5. split and join (scissors / Shift + scissors) on a pair; the loop splits (flag 1) are not repeated */
     reset(); record(0, A, B); record(1, A, B); kn_pair_link = 1;
     kn_tape_split(0, A + 20000, 0);

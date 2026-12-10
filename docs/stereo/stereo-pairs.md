@@ -83,6 +83,7 @@ together.
 |---|---|---|
 | `linked lift: 45 s at most` | The lift key, on a clip of 45 s or more | Nothing is lifted. |
 | `linked lift over 45 s: one side only` | A lift of 45 s or more reaches the clipboard (R246's clip slide) | The selected track is lifted and dropped. The other track stays as it is. |
+| `linked lift: track 2 clips kept` (or the track concerned) | The other track's clip across the range could not be cut: R246's pool has no free row for its two parts, or the tape is recording | Both tracks' audio is lifted. The named track keeps its clip row over the lifted (silent) range. Undo puts the audio back. |
 | `linked drop failed on track 2` (or the track concerned) | R246's pool has no row for the other track's clip, or the file write of its audio is refused | The selected track is dropped, the named track is not. Undo takes back what was written. |
 
 ## Recording
@@ -246,7 +247,8 @@ forgets a pair lift. The pair tests:
   mute, the keys (chord, redirect, Shift, off-screen, STEFAN, the chord while recording) and the per-tape setting.
 - `pairs_edit_test.c`: a model of R246's clipboard service, clip pool and tape file. Its lift takes one sample more
   than the range, as R246's does. Lift, drop (both sides, mono on a pair), R246's clip slide (short, and 50 s on one
-  side), split, join (each one undo step), the loop splits, the clip cut, the 45 s limit at exactly 45 s and its key,
+  side), split, join (each one undo step), the loop splits, the clip cut and a cut that has to leave a clip, a short
+  drop at the tape end, the 45 s limit at exactly 45 s and its key,
   a failed drop on the partner, the clipboard sides, and REC on a pair. Unlinked edits leave the other track byte for
   byte, and no edit writes outside its ranges.
 - `stefan_rec_test.c`: a model of R246's tape cache under STEFAN's writer. A pair take against two mono takes of its
