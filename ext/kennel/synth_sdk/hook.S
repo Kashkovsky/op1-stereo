@@ -774,6 +774,18 @@ _l1_tramp_rev:
 	P1 = [SP++]; RETS = [SP++];
 	rts;
 
+/* The tape record call (kennel/kn_rec.c): CALLed from 0xFFA0217A / 0xFFA02DCA in place of
+ * CALL tape_record_block 0xFFA06334, with R0 = the mono bus. Both steps are tail jumps, so RETS still names R246's
+ * caller and the caller's 12-byte argument area - where R246's record routine keeps its own three locals - is
+ * exactly as that routine would find it. R1 and P1 are scratch in the C ABI.
+ * _kn_rec_site runs with SP still core_block_process's (a CALL touches no stack), so [SP + 0x34] is that function's
+ * input-frames local: this block's stereo input frames, 0 with no input (docs/stereo/r246-record-storage.md). */
+	.global _l1_tramp_rec
+	.align 2
+_l1_tramp_rec:
+	P1.L = _kn_rec_site; P1.H = _kn_rec_site;
+	jump (P1);
+
 	.global _l1_tramp_mfx
 	.align 2
 _l1_tramp_mfx:                                /* core_master_mix_stage 0xFFA01202, every block after the master EQ */
@@ -783,6 +795,15 @@ _l1_tramp_mfx:                                /* core_master_mix_stage 0xFFA0120
 	P1 = [SP++]; RETS = [SP++];
 	P1.L = 0xad68;                            /* the replaced instruction (P1.H = 0x01aa follows in R246) */
 	rts;
+
+/* the record call's SDRAM step (see _l1_tramp_rec above) */
+	.section .text.kn_audio,"ax"
+	.global _kn_rec_site
+	.align 2
+_kn_rec_site:
+	R1 = [SP + 0x34];
+	P1.L = _kn_rec_block; P1.H = _kn_rec_block;
+	jump (P1);
 
 /* FX switch declick (kennel/kn_declick.c kn_dc_master_gap): called from the L1 trampoline above in the middle of R246's
  * output stage, so every register is R246's: save all a C call may change (and clear L0..L3 for it). */

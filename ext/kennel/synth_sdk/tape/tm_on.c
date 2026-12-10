@@ -10,15 +10,15 @@
  *   3. tape/tm_l1.S's block is written over the range by DTEST (kennel/kn_l1rt.c kn_l1rt_write, read back), R246's
  *      bytes kept in rs_orig. The range only runs in game mode (R4 == 2), which kennel never enters, and the block
  *      starts with a jump over itself, so writing it while audio runs is safe.
- *   4. The three pokes (CALL pcrel24 into the block): 0xFFA0217A and 0xFFA02DCA (CALL tape_record_block) -> tm_l1_rec,
- *      0xFFA06E04 (the gather head) -> tm_l1_tpskip. Each lies inside one 8-byte DTEST block, written with
- *      interrupts off: the audio ISR sees the old or the new instruction, never half of one. Both targets fall back
- *      to R246's own path while tm_live is 0.
+ *   4. The gather-head poke (CALL pcrel24 into the block): 0xFFA06E04 -> tm_l1_tpskip. It lies inside one 8-byte
+ *      DTEST block, written with interrupts off: the audio ISR sees the old or the new instruction, never half of
+ *      one, and it falls back to R246's own path while tm_live is 0. The two record call sites belong to
+ *      kennel/kn_rec.c, which STEFAN asks for here: its dispatcher sends the block to tm_rec_entry while tm_live.
  *   5. tm_on = 1; tm_block makes STEFAN live from the next block (tape/tm.c).
  *   A failed write puts back what was written (pokes, block) and gives the memory back: KN_STEFAN_EWRITE.
  * kn_stefan_set(0): tm_on = 0, then wait until tm_block has run a block with it (tm_live 0: R246's gather runs again)
- * and the main loop's tm_service is out (tm_svc_busy); the pokes and the block are restored from R246's bytes, the
- * cache freed. Off is complete: no L1 change, no heap, nothing per block (fxroute.c / kn_tape.c test two bytes).
+ * and the main loop's tm_service is out (tm_svc_busy); the poke and the block are restored from R246's bytes, the
+ * record hook is given back and the cache freed. Off is complete: no L1 change, no heap, nothing per block (fxroute.c / kn_tape.c test two bytes).
  * The tracks' settings (speed, loops, mute, stop) stay for the next on; a tape switch resets them (tm_tape_switch).
  *
  * kn_stefan[6]: [0] 1 on, [1] the last kn_stefan_set result, [2] cache slots, [3] heap 0 free at the last on,
@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include "../kn_mem.h"
 #include "../kennel/kn_l1rt.h"
+#include "../kennel/kn_rec.h"
 #include "tm.h"
 
 #define TM_L1_ADDR   0xFFA01D60u                     /* R246's game-mode branch of core_block_process .. */
@@ -40,15 +41,14 @@ volatile uint8_t kn_stefan_req;
 volatile int32_t kn_stefan_res;
 uint32_t kn_stefan_expect = TM_L1_FNV;               /* (the host test sets its own) */
 
-extern const uint8_t tm_l1_start[], tm_l1_end[], tm_l1_tpskip[], tm_l1_rec[], tm_hloop[];   /* tape/tm_l1.S */
+extern const uint8_t tm_l1_start[], tm_l1_end[], tm_l1_tpskip[], tm_hloop[];   /* tape/tm_l1.S */
 #define L1_OF(sym) (TM_L1_ADDR + (uint32_t)((const uint8_t *)(sym) - tm_l1_start))
 
-/* the CALL sites: R246's instruction (CALL 0xFFA06334 twice, R0 = [SP + 0x68]) and the block's entry */
-static const struct { uint32_t addr; uint8_t orig[4]; } site[3] = {
-    { 0xFFA0217A, { 0x00, 0xE3, 0xDD, 0x20 } },
-    { 0xFFA02DCA, { 0x00, 0xE3, 0xB5, 0x1A } },
+/* the CALL site: R246's instruction there (the gather loop's head reload, R0 = [SP + 0x68]) */
+static const struct { uint32_t addr; uint8_t orig[4]; } site[1] = {
     { 0xFFA06E04, { 0x30, 0xE4, 0x1A, 0x00 } },
 };
+#define NSITE ((int)(sizeof site / sizeof site[0]))
 
 #ifdef OP1_HOST
 extern void *(*tm_host_malloc)(uint32_t);
@@ -103,7 +103,7 @@ static int poke(int i, int on)                       /* 1: written and read back
 {
     uint8_t b[4];
     if (on) {
-        const kn_l1rt_poke_t p = { site[i].addr, i < 2 ? L1_OF(tm_l1_rec) : L1_OF(tm_l1_tpskip), 4, KN_L1RT_PCCALL, { 0 } };
+        const kn_l1rt_poke_t p = { site[i].addr, L1_OF(tm_l1_tpskip), 4, KN_L1RT_PCCALL, { 0 } };
         if (!kn_l1rt_encode(&p, b)) return 0;
     } else for (int k = 0; k < 4; k++) b[k] = site[i].orig[k];
     return kn_l1rt_write(site[i].addr, b, 4);
@@ -123,7 +123,7 @@ static int stefan_on(void)
     kn_l1rt_read(TM_L1_ADDR, rs_orig, TM_L1_ROOM);
     kn_stefan[4] = fnv(rs_orig, TM_L1_ROOM);
     if (kn_stefan[4] != kn_stefan_expect) return KN_STEFAN_EL1;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NSITE; i++) {
         uint8_t b[4];
         kn_l1rt_read(site[i].addr, b, 4);
         for (int k = 0; k < 4; k++) if (b[k] != site[i].orig[k]) return KN_STEFAN_EL1;
@@ -136,8 +136,9 @@ static int stefan_on(void)
     tm_hloop_l1 = (tm_hloop_fn)L1_OF(tm_hloop);
 #endif
     tm_attach((int16_t *)m, n);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < NSITE; i++)
         if (!poke(i, 1)) { put_back(i + 1, 1); tm_detach(); FREE(m); return KN_STEFAN_EWRITE; }
+    if (kn_rec_hook(KN_REC_STEFAN, 1)) { put_back(NSITE, 1); tm_detach(); FREE(m); return KN_STEFAN_EWRITE; }
     cache = m;
     kn_stefan[2] = (uint32_t)n; kn_stefan[5] = (uint32_t)(uintptr_t)m;
     tm_on = 1;
@@ -151,7 +152,8 @@ static void stefan_off(void)
     for (int i = 0; i < 100 && tm_live; i++) DELAY();   /* tm_block runs one more block and clears it */
     if (tm_live) { uint32_t m; CLI(m); tm_live = 0; STI(m); }   /* no audio blocks (nothing reads it) */
     while (tm_svc_busy) DELAY();                     /* the main loop's tm_service is out of the cache */
-    put_back(3, 1);
+    put_back(NSITE, 1);
+    kn_rec_hook(KN_REC_STEFAN, 0);                   /* the record hook stays in while a pair is linked */
     tm_xoff = 0;
     tm_detach();
     FREE(cache);

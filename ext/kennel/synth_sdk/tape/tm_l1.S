@@ -9,9 +9,7 @@
  *       at FP - 0x48, R[4] at FP - 0x40) go to tm_g, the loop-crossfade flag 0x018C17F4 is cleared, and it returns to
  *       the loop's exit 0xFFA071DC (which does R0 = [SP + 0x68] itself). R246's transport, resampler and start / stop
  *       ramp still run; tm_block replaces the output.
- *   tm_l1_rec: CALLed from 0xFFA0217A / 0xFFA02DCA in place of CALL tape_record_block 0xFFA06334 (R0 = the bus):
- *       a tail jump to tm_rec_entry (SDRAM), which returns to R246's caller. P1 is a scratch register there (C ABI),
- *       and no stack is touched, so tm_rec_entry sees the caller's argument area exactly as R246's routine would.
+ *   (the two record call sites are kennel/kn_rec.c's, whose dispatcher calls tm_rec_entry while tm_live)
  *   tm_hloop: the fast path's inner loop (op1r tm_loop.S), called through tm_hloop_l1 (tape/tm.c):
  *       64 samples, 4-point Hermite (Catmull-Rom) from one chunk, mixed into the accumulators, bit-exact with tm_hloop_c:
  *       n = r >> 16, f = (r & 0xFFFF) >> 4
@@ -48,12 +46,6 @@ _tm_l1_tpskip:
 1:	R1 = [SP++]; P0 = [SP++]; ASTAT = [SP++];
 	R0 = [SP + 0x68];
 	rts;
-
-	.align 4
-	.global _tm_l1_rec
-_tm_l1_rec:
-	P1.L = _tm_rec_entry; P1.H = _tm_rec_entry;
-	jump (P1);
 
 	.align 4
 	.global _tm_hloop

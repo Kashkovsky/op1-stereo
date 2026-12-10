@@ -37,6 +37,8 @@ int32_t op1_setting_get(const char *f, const char *k, int32_t def)
     return saved[k[4] - '1'] < 0 ? def : saved[k[4] - '1'];
 }
 void op1_setting_set(const char *f, const char *k, int32_t v) { if (!strcmp(f, "pairs") && !strncmp(k, "link", 4)) saved[k[4] - '1'] = v; }
+static int hook_on = -1, hook_fail;                       /* kennel/kn_rec.c: the record hook a link asks for */
+int kn_rec_hook(int o, int on) { (void)o; hook_on = on; return hook_fail; }
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -192,6 +194,7 @@ int main(void)
     kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x07, 1, 1) == 1, "T2 with T1 held 400 ms: taken");
     CHECK(kn_pair_link == 1 && saved[0] == 1 && toasts == 1, "linked and saved (link %d saved %d)", kn_pair_link, saved[0]);
+    CHECK(hook_on == 1, "the link asked for the record hook");
     CHECK(kn_pair_key(0x07, 0, 1) == 1 && kn_pair_key(0x06, 0, 1) == 0, "T2 release taken, T1 release to R246");
     CHECK(ndisp == 0, "nothing injected");
     sel_track = 0;
@@ -205,6 +208,7 @@ int main(void)
     kn_pair_key(0x07, 1, 1);
     kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x06, 1, 1) == 1 && kn_pair_link == 0 && saved[0] == 0, "T2 then T1: unlinked");
+    CHECK(hook_on == 0, "nothing linked: the record hook goes out of L1");
     CHECK(kn_pair_key(0x07, 0, 1) == 1 && dispatched[ndisp - 1] == 0x06, "the sent T1 is released");
     CHECK(kn_pair_key(0x06, 0, 1) == 1, "the chord's T1 release is taken");
     host_shift = 1;                                     /* Shift held: no chord (mutes) */
@@ -220,6 +224,23 @@ int main(void)
     kn_pairs_host_now += HOLD;
     CHECK(kn_pair_key(0x08, 1, 1) == 1 && kn_pair_link == 2 && sel_track == 2, "T4 then T3: linked, track 3 selected (%d)", sel_track);
     kn_pair_key(0x09, 0, 1); kn_pair_key(0x08, 0, 1);
+    /* a record hook that cannot go into L1: the link still holds, so playback is stereo, and the toast says the
+     * takes will not be. Unlinking asks for nothing, so it never complains. */
+    hook_fail = KN_REC_EWRITE; toasts = 0; sel_track = 2;
+    kn_pair_key(0x09, 1, 1);
+    kn_pairs_host_now += HOLD;
+    kn_pair_key(0x08, 1, 1);
+    CHECK(kn_pair_link == 0 && toasts == 1 && !strcmp(last_toast, "tracks 3+4 unlinked"),
+          "unlinking never complains about the hook (%s)", last_toast);
+    kn_pair_key(0x09, 0, 1); kn_pair_key(0x08, 0, 1);
+    toasts = 0; sel_track = 2;
+    kn_pair_key(0x09, 1, 1);
+    kn_pairs_host_now += HOLD;
+    kn_pair_key(0x08, 1, 1);
+    CHECK(kn_pair_link == 2 && toasts == 1 && !strcmp(last_toast, "stereo takes off: no L1 hook"),
+          "a link the hook refused: linked, and said so (%s)", last_toast);
+    kn_pair_key(0x09, 0, 1); kn_pair_key(0x08, 0, 1);
+    hook_fail = 0; kn_pair_link = 0;
     /* STEFAN's screen: the chord links, T4 keeps its own key */
     stefan = 1; ndisp = 0;
     CHECK(kn_pair_key(0x09, 1, 1) == 0 && ndisp == 0, "STEFAN: T4 selects track 4");

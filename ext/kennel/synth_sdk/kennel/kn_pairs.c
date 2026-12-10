@@ -7,13 +7,16 @@
  * linked, its even key acts as its odd key (select, Shift + T mute), so the pair is selected and muted as one track.
  * STEFAN's screen keeps its own track keys: there the chord still links, and T2 / T4 select their own track.
  * While the tape or the album records, the chord is taken and does nothing but a toast: a take's tracks, before events
- * and clip rows follow the link at its start (kennel/kn_tape.c kn_rec_start, tape/tm.c tm_record).
+ * and clip rows follow the link at its start (kennel/kn_tape.c kn_rec_start, kennel/kn_rec.c), and so do its lanes.
+ * A link asks kennel/kn_rec.c for R246's record call, so a take on the pair writes both tracks; with nothing linked
+ * and STEFAN off the hook is not in L1 at all and a take is stock.
  * Lift on a linked pair whose clip at the playhead is 45 s or longer is refused with a toast (a pair lift holds under
  * 45 s a side: R246's lift takes one sample more than the clip, kennel/kn_tape.c).
  * Saved per tape in the core settings (op1.db, "pairs.link1" .. "pairs.link4", bits as kn_pair_link), read at boot and
  * after each tape switch. No row: 0, every track mono as in stock.
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #include "kn_pairs.h"
+#include "kn_rec.h"
 #include "../op1_feature_tape.h"
 
 int32_t op1_setting_get(const char *feature, const char *key, int32_t def);
@@ -63,6 +66,7 @@ void kn_pair_load(void)
     char k[6];
     const int32_t v = op1_setting_get("pairs", link_key(k), 0);
     kn_pair_link = (uint8_t)(v & 3);
+    kn_rec_hook(KN_REC_PAIRS, kn_pair_link != 0);                   /* stereo takes need R246's recorder hooked */
 }
 
 /* T keys (bit k: T(k + 1)): down as this handler saw them (since down_at), taken (press consumed, so the release is
@@ -105,7 +109,8 @@ int kn_pair_key(int code, int pressed, int tape_screen)
         char key[6];
         kn_pair_link = now;
         op1_setting_set("pairs", link_key(key), now);
-        op1_toast(msg[p][now >> p & 1]);
+        const int hook = kn_rec_hook(KN_REC_PAIRS, now != 0);
+        op1_toast(hook && now ? "stereo takes off: no L1 hook" : msg[p][now >> p & 1]);
         if ((now >> p & 1) && op1_tape_track() == 2 * p + 1 && !op1_tape_stefan()) {   /* the pair is selected by its odd track */
             KEY_DISPATCH(KEY_T1 + 2 * p, 1); KEY_DISPATCH(KEY_T1 + 2 * p, 0);
         }

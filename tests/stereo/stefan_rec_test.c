@@ -32,6 +32,7 @@ static void r_stock(void *b) { (void)b; }
 uint8_t host_tm_xport[0x80]; int32_t host_tm_loop[2]; uint8_t host_tm_loopon; int16_t host_tm_out[2][64];
 int host_tm_read(int t, int chunk, int16_t *dst) { (void)t; (void)chunk; (void)dst; return 0; }
 volatile uint8_t kn_pair_link;
+volatile uint8_t kn_rec_lanes;                           /* kennel/kn_rec.c: the lanes the take wrote */
 int16_t kn_side_host_tape[2][KN_SIDE_N], kn_side_host_vol[4], kn_side_host_lev[4], kn_side_host_pan[4], kn_side_host_tl;
 int32_t kn_side_host_track;
 
@@ -120,9 +121,9 @@ int main(void)
         tape_copy(&p, &s0); tape_use(&p, unl);
         kn_pair_link = 1; r_rst();
         run_take(&takes[k], sel, 0, 1, tm_record);
-        const int32_t plo = ext_lo, phi = ext_hi; const uint8_t lanes = tm_rec_lanes;
+        const int32_t plo = ext_lo, phi = ext_hi; const uint8_t lanes = kn_rec_lanes;
         tape_copy(&m, &s0); tape_use(&m, unl);
-        kn_pair_link = 0; tm_rec_lanes = 0;
+        kn_pair_link = 0; kn_rec_lanes = 0;
         r_rst(); run_take(&takes[k], 0, 1, 1, tm_record); const int32_t llo = ext_lo, lhi = ext_hi;
         r_rst(); run_take(&takes[k], 1, 2, 1, tm_record); const int32_t rlo = ext_lo, rhi = ext_hi;
         CHECK(lanes_equal(&p, &m, 0, 0) && lanes_equal(&p, &m, 1, 1), "take %d: each lane = a mono take of its side", k);

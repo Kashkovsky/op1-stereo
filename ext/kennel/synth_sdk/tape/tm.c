@@ -574,8 +574,10 @@ static void tm_block_body(void)
     tm_outs(f0, fade, 0);
 }
 
+extern volatile uint8_t kn_rec_lanes;                            /* kennel/kn_rec.c: the lanes this take wrote (bit t) */
+
 /* ---- recording: the active track at its own head / speed / loop ----
- * In place of R246's tape_record_block (both CALLs 0xFFA0217A / 0xFFA02DCA -> tm_l1.S tm_l1_rec -> tm_rec_entry): the
+ * In place of R246's tape_record_block (kennel/kn_rec.c's hook sends the block here while tm_live): the
  * bus x the record level onto the tape positions the head crossed this block (as played, tm_track_block), linear
  * between the bus samples, overdub sat16(old + new), into R246's clip cache entry of the chunk (dirty + track bit:
  * tape_c::service saves it) and our read slot. A chunk not in R246's cache is queued and that part skipped (as R246
@@ -599,8 +601,6 @@ static void tm_block_body(void)
 #define INPUT_MODE (*(volatile uint32_t *)0xFF8010B0)            /* 1: Ear, the master overwrites the bus */
 #endif
 volatile uint32_t tm_rec_written, tm_rec_missed;
-volatile uint8_t tm_rec_lanes;                                   /* the lanes this take wrote (bit t): kn_tape.c clears it at
-                                                                  * the take's start and adds a pair's other clip row from it */
 static void tm_queue_rec(int c) { if (c >= 0 && c < TM_CHUNKS) QUEUE_CLIP(c); }   /* (tm_prefetch_stopped) */
 static uint8_t rec_on, rec_end;                                  /* rec_end: the tape end reached (no own loop) */
 /* our read copy gets the recorded samples one block late: the record track's own playback (4-point, reads n - 1 .. n + 2)
@@ -659,7 +659,7 @@ static int rec_lane(int t, const int32_t *in, int64_t h, int64_t step, int64_t l
                 *d = (int16_t)o;
                 if (slot_d && pend_n < PEND_MAX) { pend_d[pend_n] = &slot_d[pn & (CHUNK - 1)]; pend_v[pend_n++] = (int16_t)o; }
                 ((volatile uint8_t *)e)[2] = 1; *(volatile uint16_t *)(e + 4) |= (uint16_t)(1u << t);
-                tm_rec_lanes |= (uint8_t)(1u << t);
+                kn_rec_lanes |= (uint8_t)(1u << t);
                 if (*first < 0) *first = pn;
                 *last = pn;
                 tm_rec_written++;
@@ -719,7 +719,7 @@ static void tm_rec_body(void *bus)
     if (!tm_live || !tm_rec_enable || !tm_nslots) { pend_n = 0; rec_on = 0; REC_STOCK(bus); return; }
     tm_record((const volatile int16_t *)bus);
 }
-void tm_rec_entry(void *bus)                                     /* audio ISR, in place of tape_record_block (tm_l1.S tm_l1_rec) */
+void tm_rec_entry(void *bus)                                     /* audio ISR, from kennel/kn_rec.c kn_rec_block */
 {
 #ifndef OP1_HOST
     uint32_t c0; __asm__ volatile ("%0 = CYCLES;" : "=d"(c0));
