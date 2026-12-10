@@ -109,6 +109,13 @@ STEFAN's tape screen then replaces the stock one. It stays on across power cycle
 - The follower's copied settings are saved as its own, so after unlinking it keeps the pair's speed and loop.
 - CPU: the writer runs once per lane, so a pair take costs about twice a mono STEFAN take's writer (`tm_cyc` counts
   both, with STEFAN's mix). Inferred, not measured.
+- Undo: tape undo stages the old copy of each 64 KiB chunk a take rewrites, one per track. A pair take rewrites two
+  tracks, so it stages twice the chunks of a mono take over the same stretch of tape. When the main loop cannot write
+  them out fast enough (a fast STEFAN speed, a slow flash), the staging overruns sooner than on one track:
+  `too long to undo` can show after a shorter pair take than a mono one. The take is kept; its undo step and the undo
+  history are dropped, as for any take too long to undo.
+- The audio callback's stack is deeper during a pair take (the writer's two lanes). Page 7's `stk` line (test build,
+  `KN_DIAG=1`) shows it.
 
 ### With STEFAN off: a mono take and a toast
 
@@ -208,6 +215,16 @@ something on track 3. Listen on headphones.
       track 1 and right on track 2, aligned (no flam). Hold tape and press left once: the take goes from both tracks.
     - Turn the FX off and record again. *Expected:* a centred take (the same audio on both tracks).
     - Set a speed of 0.5x on track 2 in STEFAN while linked. *Expected:* track 1 follows it; both play at half speed.
+10b. **One fast STEFAN pair take.** STEFAN on, 1 + 2 linked, SISTER in the synth FX slot. Set the pair's speed to the
+    fastest STEFAN allows and record one take of about 30 seconds of tape. Then hold tape and press left.
+    - *Expected:* the take plays on both tracks with no clicks. Undo takes it back on both tracks in one step, or the
+      toast `too long to undo` shows when the take ends (a pair take stages twice the undo chunks). Note which, with the
+      speed and the take's length. No other toast, no crash screen.
+10c. **Stack during a stereo take.** Needs the test build (`KN_DIAG=1`; the release build has no page 7). Before 10a or
+    10b: open the resource monitor's page 7, turn white to `stk`, turn orange right to switch it on (it is off at every
+    boot). Make the stereo take, then look at page 7 again.
+    - *Expected:* the line still reads `stk on`, never `stk trip guard hit`. Note `used N of M`: N stays clearly under M.
+      Note the number with a mono take on one track too, for comparison.
 11. **Per tape and power.** Switch to tape 2, then back to tape 1, then power-cycle.
     - *Expected:* tape 2 shows no link. Tape 1's link and bracket return each time.
 12. **Width on a linked track.** Turn on a tape strip WIDTH on track 1 (stereo-fx's WIDTH stop) while 1 + 2 are linked.

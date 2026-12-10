@@ -13,6 +13,10 @@ The dump and every file made from it are TE code. Never commit them. `.gitignore
 
 You need the firmware built from the `l1-dump` branch on the OP-1.
 
+Never press the combo on a crash-test build (built with `KN_CRASHTEST=1`). There Shift + HELP hangs the OP-1 with
+interrupts off before T4 is read, and HELP alone crashes it. The release build leaves `KN_CRASHTEST` at its default, 0,
+which has neither.
+
 1. Stop the tape. Do not record, and do not use disk mode.
 2. Press **TAPE**.
 3. Hold **Shift** and **HELP**.
