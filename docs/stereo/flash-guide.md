@@ -1,4 +1,4 @@
-# Flashing an op1-stereo test build
+# Flashing an op1-stereo build
 
 A test build is a whole hundekraft 3.3.2 firmware with the stereo changes. You install it the same way as any
 hundekraft build: through the OP-1's firmware update menu. The update menu is in the OP-1's boot loader, not in the
@@ -9,8 +9,7 @@ firmware, so it is always there, even when a build hangs on the boot screen.
 1. **Back up your tapes and sounds.** On the OP-1, hold Shift and press COM, then choose disk mode. Copy the TAPE,
    ALBUM, DRUM and SYNTH folders to your computer, then eject. (The workshop's "How to back up and format" link shows
    the same steps.)
-2. **Keep the two rollback files at hand:** your current `~/Downloads/hundekraft-3.3.2.op1` (the workshop build you
-   run now) and the original `~/Downloads/op1_246.op1`.
+2. **Keep the two rollback files at hand:** the hundekraft `.op1` you run now (the workshop build) and the original `~/Downloads/op1_246.op1`.
 3. **Check the file.** Compare the build's SHA-256 with the value in the message that sent it to you:
 
    ```sh
@@ -38,8 +37,8 @@ differs from *Expected*.
 
 ## Roll back
 
-- **To your previous hundekraft:** hold COM while switching on, Upload firmware, copy
-  `~/Downloads/hundekraft-3.3.2.op1`, eject.
+- **To your previous hundekraft:** hold COM while switching on, Upload firmware, copy your
+  previous hundekraft `.op1`, eject.
 - **To stock TE firmware:** the same with `op1_246.op1`.
 - **If the OP-1 hangs on the boot screen:** the same. The update menu still works.
 - **If a tape plays wrong after a test:** stop using that tape, roll back, and copy the backed-up TAPE folder back in

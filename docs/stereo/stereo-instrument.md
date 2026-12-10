@@ -14,9 +14,9 @@ a slot (the owner's SISTER test).
 - With the tape's selected track in a linked pair (`stereo-pairs.md`), the monitor uses the selected track's gains,
   as R246 adds the instrument there. Off STEFAN's screen that is the pair's left track.
 - Nothing changes with a stock FX, a mono plugin FX, or no FX in the slot. The tape output is bit for bit the same.
-- A take on a linked pair with STEFAN on records the effect in stereo: the left track gets the bus plus the FX's left
-  difference, the right track the bus plus its right one (`stereo-pairs.md`, "With STEFAN on: stereo takes"). With
-  STEFAN off a take on a pair is mono on its left track, and a toast says `stereo takes need STEFAN on`.
+- A take on a linked pair records the effect in stereo, with STEFAN on or off: the left track gets the bus plus the
+  FX's left difference, the right track the bus plus its right one (`stereo-pairs.md`, "With STEFAN on: stereo takes"
+  and the stock-recorder design).
 
 ## Which plugins run stereo in a slot
 

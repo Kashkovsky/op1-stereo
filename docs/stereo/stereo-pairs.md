@@ -7,8 +7,8 @@ change. A linked pair is two mono track files, so stock R246 and older hundekraf
 The storage choice is option a in `r246-record-storage.md`.
 
 Status: playback (stage A), edits (stage B) and stereo recording (stage C) are done. A take on a linked pair writes
-both tracks with STEFAN on (STEFAN's own writer) and with STEFAN off (R246's own recorder, run once per lane). None
-of it has run on an OP-1 yet: the hardware checklist at the end of this page is what would show that.
+both tracks with STEFAN on (STEFAN's own writer) and with STEFAN off (R246's own recorder, run once per lane). Every
+item of the hardware checklist at the end of this page passed on the owner's OP-1 on 2026-12-10 (test build 4).
 
 ## What a player does
 

@@ -1,9 +1,6 @@
 # op1-stereo
 
-A hundekraft core with stereo tape work for the original OP-1 (R246). Goal: stereo effects per tape track first,
-then linked stereo track pairs; true stereo tracks only if the first two show it is practical.
-
-Status: investigation. Nothing here changes hundekraft yet.
+Maintainer notes for this fork. What it does and how to use it: `README.md`. Hundekraft's own readme: `HUNDEKRAFT.md`.
 
 ## Branches and tags
 
@@ -25,9 +22,12 @@ scripts/import-hundekraft.sh 3.4     # downloads, checks the SHA-256 and the arc
 git merge hundekraft-3.4             # on main; resolve conflicts in our changes
 ```
 
+Upstream's `README.md` lives here as `HUNDEKRAFT.md`. An import that changes it shows as a conflict on
+`README.md`: take upstream's text into `HUNDEKRAFT.md` and keep ours in `README.md`.
+
 ## Build
 
-The firmware build is hundekraft's own: read `README.md` and `PLUGIN_GUIDE.md`. `build.py` needs your own
+The firmware build is hundekraft's own: read `HUNDEKRAFT.md` and `PLUGIN_GUIDE.md`. `build.py` needs your own
 unmodified R246 (`op1_246.op1`) and a Blackfin toolchain (GCC 13.3.0 and binutils); the op1-patterns (arranger)
 repository builds that toolchain with `make toolchain`.
 
