@@ -507,13 +507,14 @@ void kn_rec_start(void)
 /* record end: tape_controller_set_mode stops the recording, builds the clip from the recorded extent (minimum length
  * and the tape end applied: {channel, start, stop}), adds it and resets the extent at once, so the range comes from
  * the clip. REC after, once the clip row is in. A recording that wrote nothing gets no clip and no after event. */
-/* A STEFAN take on a linked pair wrote both tracks (tm_rec_lanes): the other track gets the same clip row. */
+/* A STEFAN take on a linked pair wrote both tracks (tm_rec_lanes): the other track gets the same clip row. The lanes
+ * say what the take wrote, whatever kn_pair_link says now. */
 int kn_rec_clip_add(void *pool, const int32_t *clip)
 {
     int r = CLIPS_ADD(pool, (void *)clip);
     edit_event(OP1_TAPE_REC, clip[0] & 3, 0, clip[1], clip[2], -1, 0);
-    const int p = kn_pair_partner(kn_pair_link, clip[0] & 3);
-    if (p >= 0 && (tm_rec_lanes >> p & 1)) {
+    const int p = (clip[0] & 3) ^ 1;
+    if (tm_rec_lanes >> p & 1) {
         int32_t c[3] = { p, clip[1], clip[2] };
         static char fail[] = "linked take: no clip on track 1";
         if (CLIPS_ADD(pool, c) < 0) { fail[sizeof fail - 2] = (char)('1' + p); op1_toast(fail); }

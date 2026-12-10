@@ -392,9 +392,24 @@ int main(void)
     reset(); stefan = 1; kn_pair_link = 0; host_track = 0;
     kn_rec_start();
     {   const int32_t c[3] = { 0, A, B };
-        tm_rec_lanes = 3;
+        tm_rec_lanes = 1;                                 /* (STEFAN's writer: an unlinked take writes its track) */
         kn_rec_clip_add(pool, c);
         CHECK(ev_on(1) == 0 && clips_of(1, cl) == 0, "unlinked: one track"); }
+    /* the clip rows follow what the take wrote, not the link at its end: a pair take whose link reads differently
+     * when it closes still gets both rows, and a one-track take on a pair one */
+    reset(); stefan = 1; kn_pair_link = 1; host_track = 1;
+    kn_rec_start();
+    {   const int32_t c[3] = { 1, A, B };
+        tm_rec_lanes = 3; kn_pair_link = 0;
+        kn_rec_clip_add(pool, c);
+        CHECK(clips_of(0, cl) == 1 && cl[0][0] == A && cl[0][1] == B && clips_of(1, cl) == 1 && has_ev(OP1_TAPE_REC, 0, 0, A, B),
+              "a pair take, the link read 0 at its end: both tracks' rows"); }
+    reset(); stefan = 1; kn_pair_link = 0; host_track = 2;
+    kn_rec_start();
+    {   const int32_t c[3] = { 2, A, B };
+        tm_rec_lanes = 4; kn_pair_link = 2;
+        kn_rec_clip_add(pool, c);
+        CHECK(clips_of(2, cl) == 1 && clips_of(3, cl) == 0 && ev_on(3) == 0, "a one-track take, linked at its end: one row"); }
     stefan = 0;
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
