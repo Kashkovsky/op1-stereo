@@ -262,8 +262,8 @@ same as on STEFAN's writer and on the stereo tape bus (`stereo-fx.md`):
 
 - Two calls instead of one doubles the gain ramp, the resampler and the lane walk. **Measured** on the unit
   (2026-12-10, test build 4, a 1 + 2 pair, STEFAN off, 5,291 blocks): 19,864 cycles a block of the block's 580,499,
-  3.4%. That is about seven times the 2,700 first inferred from the instruction counts; the stub, the state
-  snapshot and the cycle reads were not in that count. STEFAN's writer measured 15,727 a block (2.7%) on the same
+  3.4%. That is about seven times the 2,700 first inferred from the instruction counts; that estimate counted
+  instructions only, not stalls or the state snapshot, and the gap is not broken down yet. STEFAN's writer measured 15,727 a block (2.7%) on the same
   unit, with no samples dropped. `kn_rec_cyc / kn_rec_blocks` is the number, read as below, and
   `cpu_shed_test.c` keeps the shed's own budget honest.
 - Between the two calls the selected track `0xFF802964` briefly names the even track. Nothing else in an audio
