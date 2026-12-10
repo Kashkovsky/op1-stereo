@@ -156,6 +156,7 @@ int op1_clipboard_info(int *chmask, int32_t *len)
 int16_t *op1_clipboard_slot(int ch)
 {
     if (ch < 0 || ch > 3 || !CB_KIND) return 0;
+    { extern int16_t *kn_pair_clip_side(int ch); int16_t *s = kn_pair_clip_side(ch); if (s) return s; }   /* a pair lift */
     int c = CB_CHANNEL;
     if (c >= 0 && c != ch) return 0;
     return CB_SLOT[ch];
@@ -177,6 +178,7 @@ int op1_clipboard_write(int chmask, int32_t len)
     if (!one && chmask != 0xF) return -1;
     if (len > (one ? CB_ONE_MAX : CB_ALL_MAX)) return -1;
     CB_KIND = 0;
+    { extern void kn_pair_clip_forget(void); kn_pair_clip_forget(); }   /* not a pair lift any more (kn_tape.c) */
     for (int t = 0; t < 4; t++) CB_SLOT[t] = one ? 0 : CB_BUF + t * CB_ALL_STEP;
     int ch = -1;
     if (one) { ch = chmask == 1 ? 0 : chmask == 2 ? 1 : chmask == 4 ? 2 : 3; CB_SLOT[ch] = CB_BUF; }

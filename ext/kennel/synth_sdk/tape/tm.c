@@ -30,6 +30,8 @@
 #include <stdint.h>
 #include "../kn_mem.h"
 #include "tm.h"
+#include "../kennel/kn_pairs.h"                                  /* linked track pairs: their gains */
+#include "../kennel/kn_side.h"                                   /* a stereo slot FX: a pair take's two sides */
 
 #define CHUNK      0x8000                                        /* samples */
 
@@ -77,8 +79,11 @@ extern volatile int16_t tm_g[8];                                 /* screens/usbt
 #define MODE       (*(volatile int32_t *)(X + 0x00))             /* 0 stop, 1 rec, 2 play, 3 wind */
 #define TSPEED     (*(volatile int32_t *)(X + 0x08))             /* 1x = 0x08000000; winding 0x40000000 = 8x */
 #define TPOS       (*(volatile int32_t *)(X + 0x14))             /* samples << 6 */
-#define GAIN_L(t)  (tm_g[t])
-#define GAIN_R(t)  (tm_g[4 + (t)])
+/* this block's gains: tm_g, with linked pairs' gains (kn_pairs.h kn_pair_gains; tm_block_body sets them per block).
+ * A pair follows its odd track's STEFAN mute too: the odd track muted, the even track's R gain is 0 */
+static int16_t tm_pg[8] kn_farbss;
+#define GAIN_L(t)  (tm_pg[t])
+#define GAIN_R(t)  (tm_pg[4 + (t)])
 
 typedef struct { int16_t *data; volatile int16_t t, chunk; volatile uint8_t state; volatile uint8_t gen; volatile uint8_t refresh; uint32_t used; } tm_slot;
 static tm_slot slot[TM_SLOTS_MAX] kn_farbss;                     /* state 0 free, 1 wanted, 2 loaded; refresh: loaded, reread
@@ -427,6 +432,19 @@ static void tm_prefetch_stopped(void)
 
 volatile uint32_t tm_cyc;                                        /* cycles in tm_block + recording */
 volatile uint32_t tm_blocks;                                     /* blocks tm_block rendered (live) */
+/* a linked pair (kn_pairs.h) runs as one track: its other track follows the active one (else the left one) in speed,
+ * direction, loop, stop and head, so the pair's playback and a stereo take's two lanes stay sample-aligned. Mute stays
+ * per track (the pair's mute is its left track's, tm_block_body) */
+static void tm_pair_follow(void)
+{
+    const uint8_t lk = (uint8_t)(kn_pair_link & 3);
+    for (int p = 0; p < 2; p++) if (lk >> p & 1) {
+        const int a = (tm_sel & 3) >> 1 == p ? tm_sel & 3 : 2 * p, b = a ^ 1;
+        tm_tr[b].speed = tm_tr[a].speed; tm_tr[b].lin = tm_tr[a].lin; tm_tr[b].lout = tm_tr[a].lout;
+        tm_tr[b].lon = tm_tr[a].lon; tm_tr[b].lset = tm_tr[a].lset; tm_tr[b].stop = tm_tr[a].stop;
+        head[b] = head[a];
+    }
+}
 static void tm_block_body(void);
 void tm_block(void)                                              /* audio ISR, from fr_snap after tape_play_mix, while tm_on | tm_live */
 {
@@ -459,6 +477,7 @@ static void tm_block_body(void)
     if (tm_sel_own) SEL_TRACK = tm_sel & 3;                      /* R246's selected track = ours, every block: its clipboard
                                                                   * worker (drop) and take close read it later */
     else tm_sel = (uint8_t)(SEL_TRACK & 3);                      /* no STEFAN screen yet: follow R246's */
+    tm_pair_follow();
     const int32_t pos = TPOS >> 6, v = TSPEED;
     {                                                            /* the transport jumped (locate, marker): heads resync */
         int32_t d = xlast < 0 ? 0x7FFFFFFF : pos - (xlast + ((mode == 1 || mode == 2) ? v >> 21 : 0));
@@ -510,6 +529,11 @@ static void tm_block_body(void)
         tm_refresh_all();
     }
     tm_blocks++;
+    {
+        const uint8_t lk = (uint8_t)(kn_pair_link & 3);
+        kn_pair_gains(tm_pg, tm_g, lk);
+        for (int p = 0; p < 2; p++) if ((lk >> p & 1) && tm_tr[2 * p].mute) tm_pg[4 + 2 * p + 1] = 0;
+    }
     int32_t accL[64], accR[64];
     for (int i = 0; i < 64; i++) accL[i] = accR[i] = 0;
     split = kn_tape_mask & 15;                                   /* tape strips: these tracks sum after the insert */
@@ -550,24 +574,31 @@ static void tm_block_body(void)
     tm_outs(f0, fade, 0);
 }
 
+extern volatile uint8_t kn_rec_lanes;                            /* kennel/kn_rec.c: the lanes this take wrote (bit t) */
+
 /* ---- recording: the active track at its own head / speed / loop ----
- * In place of R246's tape_record_block (both CALLs 0xFFA0217A / 0xFFA02DCA -> tm_l1.S tm_l1_rec -> tm_rec_entry): the
+ * In place of R246's tape_record_block (kennel/kn_rec.c's hook sends the block here while tm_live): the
  * bus x the record level onto the tape positions the head crossed this block (as played, tm_track_block), linear
  * between the bus samples, overdub sat16(old + new), into R246's clip cache entry of the chunk (dirty + track bit:
  * tape_c::service saves it) and our read slot. A chunk not in R246's cache is queued and that part skipped (as R246
  * does). The take: range reset at record start (0x01A54C1C), widened per block (0x01A54BB4): R246 closes it (Clips) on
  * stop, onto its selected track. Without an own loop the take ends at the tape end (either way), as stock's (R246's
  * transport stops there): a wrap to the other end would widen the range to the whole track.
+ * A linked pair (kn_pairs.h; tm_block_body keeps its tracks on one path) records both lanes in the same nodes: the left
+ * track the bus + the slot FX's left difference, the right track the bus + its right one (kennel/kn_side.h; none: the
+ * bus on both, centred). Each lane runs the mono writer on the same path, so it gets exactly what a mono take of its
+ * side writes. In Ear (input mode 1) the bus is the master's mono: both lanes take it.
  * On by default (tm_rec_enable, step D): kennel/kn_tape.c holds every recently saved node among the 12 most recent while
  * STEFAN records (op1r's rule), so its nodes are not saved on every main-loop pass. tm_rec_enable 0 (a test poke):
  * tm_live is 0 while R246 records, so this calls R246's own routine. */
-#if !defined(OP1_HOST) || defined(TM_REC_HOST)                   /* host: tmrec_test.c fakes R246's parts */
+#if !defined(OP1_HOST) || defined(TM_REC_HOST)                   /* host: stefan_rec_test.c fakes R246's parts */
 #ifndef OP1_HOST
 #define REC_LEVEL  (*(volatile int16_t *)0x01B4EF6E)
 #define QUEUE_CLIP ((void (*)(int))0x01A54CD4)
 #define RANGE_ADD  ((void (*)(int32_t))0x01A54BB4)
 #define RANGE_RST  ((void (*)(void))0x01A54C1C)
 #define REC_STOCK  ((void (*)(void *))0xFFA06334)
+#define INPUT_MODE (*(volatile uint32_t *)0xFF8010B0)            /* 1: Ear, the master overwrites the bus */
 #endif
 volatile uint32_t tm_rec_written, tm_rec_missed;
 static void tm_queue_rec(int c) { if (c >= 0 && c < TM_CHUNKS) QUEUE_CLIP(c); }   /* (tm_prefetch_stopped) */
@@ -575,37 +606,23 @@ static uint8_t rec_on, rec_end;                                  /* rec_end: the
 /* our read copy gets the recorded samples one block late: the record track's own playback (4-point, reads n - 1 .. n + 2)
  * would otherwise hear the live input a few samples late (a comb at speeds != 1x); the next loop pass hears them,
  * R246's cache has them at once. A slot reassigned between two blocks gets one block of stray samples in our copy
- * (reloaded later) */
-#define PEND_MAX 520
+ * (reloaded later). Two lanes of a pair: twice the positions */
+#define PEND_MAX 1040
 static int16_t *pend_d[PEND_MAX] kn_farbss; static int16_t pend_v[PEND_MAX] kn_farbss; static int pend_n;
 static int16_t rec_fade;
-static void tm_record(const volatile int16_t *bus)
+static int32_t box_sum[4]; static uint8_t box_n[4];              /* per lane: the input since the last position (< 1x) */
+/* lane t's part of the block: in[0..64] (level and fade applied) onto the positions the path from h (step a sample,
+ * inside [lo, hi); full: no own loop) crosses. *first / *last: the first and last position written; *hout: the head
+ * after. Returns 1 at the tape end */
+static int rec_lane(int t, const int32_t *in, int64_t h, int64_t step, int64_t lo, int64_t hi, int full,
+                    int32_t *first, int32_t *last, int64_t *hout)
 {
-    const int t = tm_sel & 3;
-    for (int k = 0; k < pend_n; k++) *pend_d[k] = pend_v[k];    /* last block's samples into our copy (after this block's playback) */
-    pend_n = 0;
-    if (MODE != 1) { rec_on = 0; return; }
-    SEL_TRACK = t;                                               /* R246 closes the take onto this track */
-    if (!rec_on) { rec_on = 1; rec_end = 0; rec_fade = 0; RANGE_RST(); }
-    const int64_t step = rec_step[t], lo = rec_lo[t], hi = rec_hi[t];
-    if (!step || rec_end) return;
-    const int full = hi - lo >= (int64_t)(TM_CHUNKS * CHUNK) << 32;   /* no own loop */
-    const int32_t lvl = REC_LEVEL < 0 ? 0 : REC_LEVEL;
-    int32_t in[65];
-    for (int i = 0; i < 64; i++) {                               /* level, fade-in over the first block */
-        int32_t s = bus[i] * lvl >> 15;
-        if (rec_fade < 0x7FFF) { s = s * rec_fade >> 15; rec_fade = (int16_t)(rec_fade + 512 > 0x7FFF ? 0x7FFF : rec_fade + 512); }
-        in[i] = s;
-    }
-    in[64] = in[63];
     const int64_t ast = step < 0 ? -step : step;
     const uint32_t inv = (uint32_t)((((uint64_t)1 << 47) / (uint64_t)ast));   /* 2^15 / |step| in samples, Q32 -> frac Q15 */
-    int64_t h = rec_h0[t];
-    int32_t first = -1, last = -1;
-    static int32_t box_sum; static int box_n;
     static int16_t recip[33];                                    /* 2^15 / k */
     if (!recip[1]) for (int k = 1; k <= 32; k++) recip[k] = (int16_t)(k == 1 ? 32767 : 32768 / k);
     const uint8_t *e = 0; int32_t ec = -1; int16_t *slot_d = 0;
+    int end = 0;
     for (int i = 0; i < 64; i++) {
         const int64_t h1 = h + step;
         int32_t n = step > 0 ? (int32_t)((h + 0xFFFFFFFFLL) >> 32) : (int32_t)(h >> 32);
@@ -617,14 +634,14 @@ static void tm_record(const volatile int16_t *bus)
             crossed = 1;
             int64_t q = (int64_t)pn * ((int64_t)1 << 32);
             if (q >= hi || q < lo) {
-                if (full) { rec_end = 1; break; }                /* the tape end */
+                if (full) { end = 1; break; }                    /* the tape end */
                 if (q >= hi) pn -= (int32_t)((hi - lo) >> 32); else pn += (int32_t)((hi - lo) >> 32);
             }
             int32_t v;
             if (ast < ((int64_t)1 << 32)) {                      /* slower than 1x: the mean of the input since the last
                                                                   * position (box filter: no aliasing from the compression) */
-                v = box_n ? (box_sum + in[i]) * recip[box_n + 1 > 32 ? 32 : box_n + 1] >> 15 : in[i];
-                box_sum = 0; box_n = 0;
+                v = box_n[t] ? (box_sum[t] + in[i]) * recip[box_n[t] + 1 > 32 ? 32 : box_n[t] + 1] >> 15 : in[i];
+                box_sum[t] = 0; box_n[t] = 0;
             } else {
                 const uint32_t fr = (uint32_t)(((uint64_t)(step > 0 ? nq - h : h - nq) >> 17) * inv >> 15) & 0x7FFF;
                 v = in[i] + ((in[i + 1] - in[i]) * (int32_t)fr >> 15);
@@ -642,18 +659,55 @@ static void tm_record(const volatile int16_t *bus)
                 *d = (int16_t)o;
                 if (slot_d && pend_n < PEND_MAX) { pend_d[pend_n] = &slot_d[pn & (CHUNK - 1)]; pend_v[pend_n++] = (int16_t)o; }
                 ((volatile uint8_t *)e)[2] = 1; *(volatile uint16_t *)(e + 4) |= (uint16_t)(1u << t);
-                if (first < 0) first = pn;
-                last = pn;
+                kn_rec_lanes |= (uint8_t)(1u << t);
+                if (*first < 0) *first = pn;
+                *last = pn;
                 tm_rec_written++;
             } else tm_rec_missed++;
             n += step > 0 ? 1 : -1;
         }
-        if (rec_end) break;
-        if (!crossed && ast < ((int64_t)1 << 32)) { box_sum += in[i]; if (box_n < 31) box_n++; }   /* waits for the next position */
+        if (end) break;
+        if (!crossed && ast < ((int64_t)1 << 32)) { box_sum[t] += in[i]; if (box_n[t] < 31) box_n[t]++; }   /* waits for the next position */
         h = h1;
-        if ((h >= hi || h < lo) && full) { rec_end = 1; break; }
+        if ((h >= hi || h < lo) && full) { end = 1; break; }
         if (h >= hi) h -= hi - lo; else if (h < lo) h += hi - lo;
     }
+    *hout = h;
+    return end;
+}
+static void tm_record(const volatile int16_t *bus)
+{
+    const int t = tm_sel & 3;
+    for (int k = 0; k < pend_n; k++) *pend_d[k] = pend_v[k];    /* last block's samples into our copy (after this block's playback) */
+    pend_n = 0;
+    if (MODE != 1) { rec_on = 0; return; }
+    SEL_TRACK = t;                                               /* R246 closes the take onto this track */
+    if (!rec_on) {
+        rec_on = 1; rec_end = 0; rec_fade = 0;
+        for (int k = 0; k < 4; k++) { box_sum[k] = 0; box_n[k] = 0; }   /* a take starts with no old input */
+        RANGE_RST();
+    }
+    const int64_t step = rec_step[t], lo = rec_lo[t], hi = rec_hi[t];
+    if (!step || rec_end) return;
+    const int full = hi - lo >= (int64_t)(TM_CHUNKS * CHUNK) << 32;   /* no own loop */
+    const int32_t lvl = REC_LEVEL < 0 ? 0 : REC_LEVEL;
+    const int pair = kn_pair_partner((uint8_t)(kn_pair_link & 3), t) >= 0, lane = pair ? t & ~1 : t, nl = pair ? 2 : 1;
+    const int side = pair && INPUT_MODE != 1 && kn_side_take(&kn_side);
+    int32_t in[2][65];
+    for (int i = 0; i < 64; i++) {                               /* level, fade-in over the first block */
+        const int32_t x = bus[i];
+        const int fading = rec_fade < 0x7FFF; const int32_t f = rec_fade;
+        if (fading) rec_fade = (int16_t)(rec_fade + 512 > 0x7FFF ? 0x7FFF : rec_fade + 512);
+        for (int k = 0; k < nl; k++) {
+            int32_t s = (side ? kn_side_sat(x + (k ? kn_side.dr[i] : kn_side.dl[i])) : x) * lvl >> 15;
+            if (fading) s = s * f >> 15;
+            in[k][i] = s;
+        }
+    }
+    int32_t first = -1, last = -1; int64_t h = rec_h0[t];
+    int end = 0;
+    for (int k = 0; k < nl; k++) { in[k][64] = in[k][63]; end |= rec_lane(lane + k, in[k], rec_h0[t], step, lo, hi, full, &first, &last, &h); }
+    rec_end = (uint8_t)end;
     if (first >= 0) { RANGE_ADD(first); RANGE_ADD(last); }
     for (int k = 0; k < 2 && !rec_end; k++) {                    /* ahead (not past the tape ends) */
         const int32_t c = ((int32_t)(h >> 32) >> 15) + (k ? (step < 0 ? -1 : 1) : 0);
@@ -665,7 +719,7 @@ static void tm_rec_body(void *bus)
     if (!tm_live || !tm_rec_enable || !tm_nslots) { pend_n = 0; rec_on = 0; REC_STOCK(bus); return; }
     tm_record((const volatile int16_t *)bus);
 }
-void tm_rec_entry(void *bus)                                     /* audio ISR, in place of tape_record_block (tm_l1.S tm_l1_rec) */
+void tm_rec_entry(void *bus)                                     /* audio ISR, from kennel/kn_rec.c kn_rec_block */
 {
 #ifndef OP1_HOST
     uint32_t c0; __asm__ volatile ("%0 = CYCLES;" : "=d"(c0));

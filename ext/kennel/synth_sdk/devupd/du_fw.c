@@ -700,8 +700,21 @@ void kn_presets_live(void);
 static int f_preset_start(void *c) { (void)c; return kn_presets_start(); }
 static int f_preset_busy(void *c) { (void)c; return kn_presets_busy(); }
 static int f_preset_list(void *c, int what, uint32_t from, uint8_t *out, int cap) { (void)c; return kn_presets_list(what, from, out, cap); }
+int kn_l1dump_read(uint32_t off, uint8_t *out, int cap, uint32_t *total);   /* kennel/kn_l1dump.c */
+int kn_l1dump_ask(void);
+int kn_l1dump_state(int *why, uint32_t *done, uint32_t *total);
+static int f_dump_read(void *c, uint32_t off, uint8_t *out, int cap, uint32_t *total) { (void)c; return kn_l1dump_read(off, out, cap, total); }
+static int f_dump_ask(void *c) { (void)c; return kn_l1dump_ask(); }
+static int f_dump_state(void *c, int *why, uint32_t *done, uint32_t *total) { (void)c; return kn_l1dump_state(why, done, total); }
+int kn_rec_stats(uint32_t *out, int cap);                                  /* kennel/kn_rec.c */
+static int f_stats_read(void *c, int group, uint32_t *out, int cap)        /* read-only counters (devupd/du.h DU_STATS) */
+{
+    (void)c;
+    return group == DU_STATS_REC ? kn_rec_stats(out, cap) : -1;
+}
 static const du_fs fw_fs = { f_open, f_write, f_close, f_remove, f_key, f_reboot, 0, f_inv, f_off_get, f_off_set, f_stat, 1, 1,
-                             f_preset_start, f_preset_busy, f_preset_list, 1 };   /* (1: user/dx/ banks, applied like any file) */
+                             f_preset_start, f_preset_busy, f_preset_list, 1,      /* (1: user/dx/ banks, applied like any file) */
+                             f_dump_read, f_dump_ask, f_dump_state, f_stats_read };
 
 static void send_sysex(const uint8_t *m, int n)
 {

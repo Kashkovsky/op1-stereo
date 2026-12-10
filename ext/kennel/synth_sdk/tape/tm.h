@@ -25,7 +25,7 @@ int tm_attach(int16_t *mem, int nslots);
 int16_t *tm_detach(void);
 int tm_slots(void);
 void tm_block(void);                                             /* audio ISR (fxroute.c fr_snap) */
-void tm_rec_entry(void *bus);                                    /* audio ISR (tm_l1.S tm_l1_rec) */
+void tm_rec_entry(void *bus);                                    /* audio ISR (kennel/kn_rec.c kn_rec_block) */
 int tm_service(void);                                            /* main loop (kn_tape.c ci_service) */
 void tm_tape_switch(void);                                       /* kn_tapes.c do_switch */
 void tm_range_changed(int t, int32_t a, int32_t b);              /* kn_tape.c op1_tape_restore: reread those chunks */
@@ -38,9 +38,11 @@ int tm_scrubbing(void);
 #define KN_STEFAN_ENOMEM  -1                                     /* heap 0 has less than 1 MiB (+ reserve) to give */
 #define KN_STEFAN_EL1     -2                                     /* R246's L1 bytes differ (another firmware, a damaged image) */
 #define KN_STEFAN_EWRITE  -3                                     /* an L1 write did not read back (R246's bytes restored) */
+#define KN_STEFAN_EREC    -4                                     /* the tape or the album records: nothing changed */
 int kn_stefan_set(int on);
 void kn_stefan_service(void);                                    /* main loop: kn_stefan_req (test poke) */
 extern volatile uint8_t kn_stefan_req;                           /* 1 on, 2 off: done by the main loop */
 extern volatile int32_t kn_stefan_res;                           /* its result */
 extern volatile uint32_t kn_stefan[6];
+extern uint32_t kn_stefan_expect;                                /* the FNV of R246's range stefan_on insists on */
 #endif

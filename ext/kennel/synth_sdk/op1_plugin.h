@@ -357,8 +357,11 @@ typedef struct {
     uint8_t press[4];        /* encoder press per knob (blue..red): OP1_PRESS_NONE / _PAGE / _LATCH */
 } op1_fx_t;
 /* Optional kennel .knl extension (plugin.json "stereo": true, FX only).
- * The mono prefix is unchanged. Synth/drum still call mono.render; master calls
+ * The mono prefix is unchanged. Synth/drum call mono.render; master calls
  * render_stereo once with independent L/R buffers. All three callbacks are required.
+ * Exception: the stereo FX shipped with the firmware whose render_stereo was checked per position (sister, father,
+ * plate, rackverb, steve, juni_chorus, warble; kennel/kn_side.h kn_side_fold) run render_stereo in the synth / drum
+ * slot too, with L = R = the bus. Any other file, a same-named one in plugins/ included, gets mono.render there.
  * Legacy mono effects keep the original mono-sum master routing. An op1r 42 .op1p FX with header flag
  * OP1P_F_STEREO (its op1_fx_t has render_stereo at +12: this same layout) is loaded as a stereo FX too. */
 typedef void (*op1_fx_stereo_render_t)(int pos, int16_t *left, int16_t *right, const int16_t *params);

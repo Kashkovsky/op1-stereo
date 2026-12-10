@@ -13,3 +13,7 @@ ext/kennel/synth_sdk/display/fxgeneric.svg
 *.img
 r246/
 .DS_Store
+# L1 dumps from an OP-1 and the files split from them: R246 code (docs/stereo/l1-dump.md)
+kn_l1dump*.bin
+*.ffa00000.bin
+*.ff800000.bin

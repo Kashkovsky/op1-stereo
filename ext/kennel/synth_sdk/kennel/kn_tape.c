@@ -33,6 +33,8 @@
 #include "../op1_feature_tape.h"
 #include "../kn_mem.h"
 #include "kn_src.h"                                  /* page 7's named sources (test build) */
+#include "kn_pairs.h"                                /* linked track pairs */
+#include "kn_rec.h"                                  /* .. and the record hook's lanes */
 #ifdef OP1_HOST
 void kn_event(int id, int32_t arg);                  /* the test's */
 #define kn_features_tick()
@@ -63,7 +65,8 @@ void host_key_down(const op1_note *n, int param), host_key_up(const op1_note *n)
 #define KEY_UP         host_key_up
 extern int32_t host_clipq[16 * 8], host_clip_cons, host_clip_prod, host_clip_len;
 int host_clip_service(void);
-int host_clips_add(void *inst, void *clip), host_clip_lift(int ch, int32_t start, int32_t stop);
+int host_clips_add(void *inst, void *clip), host_clip_lift(int ch, int32_t start, int32_t stop, int16_t **slots);
+extern int16_t *host_cb_slots[4], host_cb_buf[]; extern int32_t host_cb_channel, host_cb_kind;
 int host_clip_lift_all(int32_t start, int32_t stop, void *hdr), host_clips_split(int track, int32_t pos, int flag);
 int host_clips_join(int track, int32_t pos);
 void host_extent_reset(void);
@@ -103,6 +106,10 @@ uint32_t kn_tape_host_now;                                                /* the
 #define CLIP_PROD      host_clip_prod
 #define CLIP_LEN       host_clip_len
 #define CLIP_SERVICE   host_clip_service
+#define CB_SLOTS       host_cb_slots
+#define CB_BUF         host_cb_buf
+#define CB_CHANNEL     host_cb_channel
+#define CB_KIND        host_cb_kind
 #define CLIPS_ADD      host_clips_add
 #define CLIP_LIFT      host_clip_lift
 #define CLIP_LIFT_ALL  host_clip_lift_all
@@ -126,7 +133,12 @@ void *kn_lookup_orig(int32_t pos, int32_t *dir);             /* hook.S: LINK 0, 
 #define CLIP_LEN       (*(volatile int32_t *)0x01AA7104)
 #define CLIP_SERVICE   ((int (*)(void))0x0191B560)
 #define CLIPS_ADD      ((int (*)(void *, void *))0x0195CCEC)              /* tape_clips_add(pool, clip) */
-#define CLIP_LIFT      ((int (*)(int, int32_t, int32_t))0x01A5485C)       /* (channel, start, stop) */
+#define CLIP_LIFT      ((int (*)(int, int32_t, int32_t, int16_t **))0x01A5485C)   /* (channel, start, stop, slots):
+                                                                          * slots[channel] gets the audio */
+#define CB_SLOTS       ((int16_t **)0x02040000)                          /* the clipboard's four slot pointers .. */
+#define CB_BUF         ((int16_t *)0x02040010)                           /* .. and its samples (0x3C8FE8) */
+#define CB_CHANNEL     (*(volatile int32_t *)0x01AA7100)                 /* the lifted track, -1 all four */
+#define CB_KIND        (*(volatile int32_t *)0x01AA7108)                 /* 1 a tape lift (kn_tapesvc.c) */
 #define CLIP_LIFT_ALL  ((int (*)(int32_t, int32_t, void *))0x01A54984)    /* (start, stop, clipboard header) */
 #define CLIPS_SPLIT    ((int (*)(int, int32_t, int))0x0195CF9C)           /* (track, position, flag) */
 #define CLIPS_JOIN     ((int (*)(int, int32_t))0x0195D7E8)                /* (track, position) */
@@ -245,8 +257,10 @@ void kn_tape_finish(void)
 
 #ifdef OP1_HOST
 #define fr_capture()                                  /* host tests of this file: no FX2 routing linked */
+#define kn_side_monitor()
 #else
 void fr_capture(void);                                /* FX2 routing (screens/fxroute.c): the instrument part */
+void kn_side_monitor(void);                           /* kennel/kn_side.c: a stereo slot FX's side on tape L / R */
 #endif
 #if KN_DIAG
 static void ci_metro_body(void);
@@ -262,7 +276,8 @@ kn_audio_text static void ci_metro_body(void)
 kn_audio_text void ci_metro_render(void)
 #endif
 {
-    fr_capture();                                     /* first: tape L / R hold tape + instrument, no click yet */
+    kn_side_monitor();                                /* first: a stereo slot FX's side next to loop 1's fold */
+    fr_capture();                                     /* then: tape L / R hold tape + instrument, no click yet */
     kn_features_tick();                               /* features' clock tick (kn_core.c) */
 #if KN_DIAG
     for (uint32_t i = 0, n = audio.n_block; i < n; i++) { KD_T0(tb); audio.block[i](); KD_LEAF(KD_SRC(KD_K_FEAT, block_feat[i]), tb); }
@@ -341,11 +356,95 @@ int kn_clip_service(void)                             /* CALL audio_clipboard_se
     clip_after();
     return r;
 }
+/* ---- linked pairs (kennel/kn_pairs.c): an edit on one track of a linked pair is made on its partner too ----
+ * The partner's edit is the stock edit on that track with the same range, with its own before / after events, inside
+ * the same command (so undo keeps both tracks in one step, and STEFAN reloads both):
+ *   lift   the partner's [start, stop) by R246's own lift into the second half of the clipboard buffer (pair_buf, so a
+ *          pair lift holds 45 s, as a lift of all four holds 22.5 s), its clip rows cut to the range (kn_clips_cut)
+ *   drop   the partner gets its own lifted half when the clipboard holds a pair lift, the same audio when it holds a
+ *          lift of a track that is not linked (a mono clip on a stereo track plays in the centre), and nothing when it
+ *          holds one side of a linked pair (a lift of 45 s or more, or a slide of one): a clip row as R246 built the
+ *          dropped one, and the audio by op1_tape_restore, the file path undo's paste uses. Dropped on the other side
+ *          of the pair than it was lifted from, the halves swap first, so left stays left
+ *   split, join (scissors, Shift + scissors)  R246's own call on the partner. Not the loop splits before a lift of all
+ *          four (flag 1): those split every track already
+ * A pair lift of 45 s or more lifts the selected track only (kn_pairs.c refuses it at the key when it can see it). */
+#define PAIR_HALF 0x1E47F4                            /* samples: half of the clipboard buffer */
+#define pair_buf() (CB_BUF + PAIR_HALF)
+static int8_t pc_ch = -1;                             /* the clipboard holds a pair lift of track pc_ch (its header), */
+static uint8_t pc_side;                               /* pc_len samples a side: CB_BUF the side of this parity (0 left), */
+static int32_t pc_len;                                /* pair_buf the other */
+void kn_pair_clip_forget(void) { pc_ch = -1; pc_len = 0; }
+static int pair_clip(void)                            /* the pair lift is still what the clipboard holds */
+{
+    return pc_ch >= 0 && CB_KIND == 1 && CB_CHANNEL == pc_ch && CLIP_LEN == pc_len && CB_SLOTS[pc_ch] == CB_BUF;
+}
+int16_t *kn_pair_clip_side(int ch)                    /* a pair lift's audio for track ch of that pair, else 0
+                                                       * (kn_tapesvc.c op1_clipboard_slot) */
+{
+    if (!pair_clip() || ch < 0 || ch > 3 || (ch | 1) != (pc_ch | 1)) return 0;
+    return (ch & 1) == pc_side ? CB_BUF : pair_buf();
+}
+int kn_clips_cut(int track, int32_t start, int32_t stop);   /* kennel/kn_clips.c */
+static void pair_lift(int ch, int32_t start, int32_t stop)
+{
+    kn_pair_clip_forget();
+    const int p = kn_pair_partner(kn_pair_link, ch);
+    if (p < 0 || stop <= start) return;
+    if (stop - start >= PAIR_HALF) { op1_toast("linked lift over 45 s: one side only"); return; }   /* R246's lift
+                                                       * takes stop - start + 1 samples: a side holds PAIR_HALF */
+    int16_t *slots[4] = { 0, 0, 0, 0 };
+    slots[p] = pair_buf();
+    static char kept[] = "linked lift: track 1 clips kept";
+    in_clip_event = 1;
+    edit_event(OP1_TAPE_LIFT, p, 1, start, stop, -1, 0);
+    CLIP_LIFT(p, start, stop, slots);
+    if (kn_clips_cut(p, start, stop)) {               /* its audio is lifted, a clip row over it is not: said so */
+        kept[sizeof "linked lift: track " - 1] = (char)('1' + p);
+        op1_toast(kept);
+    }
+    edit_event(OP1_TAPE_LIFT, p, 0, start, stop, -1, 0);
+    in_clip_event = 0;
+    pc_ch = (int8_t)ch; pc_side = (uint8_t)(ch & 1); pc_len = stop - start;
+}
+/* at: the queue entry's position, where R246 writes the dropped audio (0x0191B67E: CALL 0x01A549B8 with the entry's
+ * +8). The clip row R246 built may start earlier: its constructor 0x0195C078 lengthens a clip shorter than the minimum
+ * and moves one that then passes the tape end back (start = 0xF23FA0 - the minimum) */
+static void pair_drop(int dst, void *pool, const int32_t *clip, int32_t at)
+{
+    const int q = kn_pair_partner(kn_pair_link, dst);
+    if (q < 0 || CB_KIND != 1 || CB_CHANNEL < 0 || CB_CHANNEL > 3) return;
+    const int pair = pair_clip();
+    if (!pair && kn_pair_partner(kn_pair_link, CB_CHANNEL) >= 0) return;   /* one side of a linked pair: that side only */
+    int16_t *src = pair ? pair_buf() : CB_SLOTS[CB_CHANNEL];
+    if (!src) return;
+    if (pair && pc_side != (dst & 1)) {               /* CB_BUF holds the other side: swap, so dst gets its own */
+        int16_t *a = CB_BUF, *b = pair_buf();
+        for (int32_t i = 0; i < pc_len; i++) { const int16_t x = a[i]; a[i] = b[i]; b[i] = x; }
+        pc_side = (uint8_t)(dst & 1);
+    }
+    int32_t c[3] = { q, clip[1], clip[2] };
+    int32_t len = CLIP_LEN;
+    if (len > TRACK_SAMPLES - at) len = TRACK_SAMPLES - at;
+    static char fail[] = "linked drop failed on track 1";
+    in_clip_event = 1;
+    edit_event(OP1_TAPE_DROP, q, 1, at, at + CLIP_LEN, -1, 0);
+    if (len > 0 && (CLIPS_ADD(pool, c) < 0 || op1_tape_restore(q, at, len, src) < 0)) {   /* no row, or its audio not
+                                                       * written: the pair is half dropped, said so */
+        fail[sizeof fail - 2] = (char)('1' + q);
+        op1_toast(fail);
+    }
+    edit_event(OP1_TAPE_DROP, q, 0, at, at + CLIP_LEN, -1, 0);
+    in_clip_event = 0;
+}
+
 int kn_clip_drop_add(void *pool, void *clip)          /* command 0, CALL tape_clips_add at 0x0191B65A */
 {
     volatile int32_t *e = clip_entry(0);              /* still the head: the service pops it after the drop */
     clip_before(OP1_TAPE_DROP, e[1] & 3, e[2], e[2] + CLIP_LEN, -1, (uint8_t)e[7]);
-    return CLIPS_ADD(pool, clip);
+    const int r = CLIPS_ADD(pool, clip);
+    if (kn_pair_link) pair_drop(e[1] & 3, pool, (const int32_t *)clip, e[2]);
+    return r;
 }
 int kn_clip_dropall_add(void *pool, void *clip)       /* command 1, first CALL tape_clips_add at 0x0191B730 */
 {
@@ -353,30 +452,43 @@ int kn_clip_dropall_add(void *pool, void *clip)       /* command 1, first CALL t
     clip_before(OP1_TAPE_DROP_ALL, OP1_TAPE_ALL, e[2], e[2] + CLIP_LEN, -1, 0);
     return CLIPS_ADD(pool, clip);
 }
-int kn_clip_lift(int ch, int32_t start, int32_t stop)   /* command 2, CALL lift at 0x0191B89C (popped already) */
+int kn_clip_lift(int ch, int32_t start, int32_t stop, int16_t **slots)   /* command 2, CALL lift at 0x0191B89C (popped
+                                                       * already); slots: R246's table, its 4th argument */
 {
     clip_before(OP1_TAPE_LIFT, ch & 3, start, stop, clip_entry(1)[6], 0);
-    return CLIP_LIFT(ch, start, stop);
+    pair_lift(ch & 3, start, stop);
+    return CLIP_LIFT(ch, start, stop, slots);
 }
 int kn_clip_lift_all(int32_t start, int32_t stop, void *hdr)   /* command 3, CALL lift all at 0x0191B974 */
 {
     clip_before(OP1_TAPE_LIFT_ALL, OP1_TAPE_ALL, start, stop, -1, 0);
+    kn_pair_clip_forget();
     return CLIP_LIFT_ALL(start, stop, hdr);
 }
 
-/* split / join: KeyHandler thread, before and after around the stock call */
+/* split / join: KeyHandler thread, before and after around the stock call. On a linked pair the partner's call too,
+ * both befores ahead of either after: the main loop's drained event (after an after) can't close the undo step
+ * between the two tracks */
 int kn_tape_split(int track, int32_t pos, int flag)
 {
+    const int p = flag ? -1 : kn_pair_partner(kn_pair_link, track);
     edit_event(OP1_TAPE_SPLIT, track, 1, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_SPLIT, p, 1, pos, pos, -1, 0);
     int r = CLIPS_SPLIT(track, pos, flag);
+    if (p >= 0) CLIPS_SPLIT(p, pos, flag);
     edit_event(OP1_TAPE_SPLIT, track, 0, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_SPLIT, p, 0, pos, pos, -1, 0);
     return r;
 }
 int kn_tape_join(int track, int32_t pos)
 {
+    const int p = kn_pair_partner(kn_pair_link, track);
     edit_event(OP1_TAPE_JOIN, track, 1, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_JOIN, p, 1, pos, pos, -1, 0);
     int r = CLIPS_JOIN(track, pos);
+    if (p >= 0) CLIPS_JOIN(p, pos);
     edit_event(OP1_TAPE_JOIN, track, 0, pos, pos, -1, 0);
+    if (p >= 0) edit_event(OP1_TAPE_JOIN, p, 0, pos, pos, -1, 0);
     return r;
 }
 
@@ -384,18 +496,34 @@ int kn_tape_join(int track, int32_t pos)
  * before it sets the run state the audio thread records on: REC before, track and position (start = stop) */
 void kn_rec_start(void)
 {
+    const int t = TAPE_TRACK & 3;
+    kn_rec_lanes = 0;                                 /* before the run state the audio thread records on */
+    /* R246 closes a take onto its selected track, and a pair's clip rows and undo step are the odd track's, so REC
+     * with the even track selected records the pair from its odd track. STEFAN keeps its own selection. */
+    if ((t & 1) && kn_pair_partner(kn_pair_link, t) >= 0 && !op1_tape_stefan()) TAPE_TRACK = (uint32_t)(t - 1);
+    const int sel = TAPE_TRACK & 3, mate = kn_pair_partner(kn_pair_link, sel);
     int32_t pos = (int32_t)(TAPE_POS_Q6 >> 6);
-    edit_event(OP1_TAPE_REC, TAPE_TRACK & 3, 1, pos, pos, -1, 0);
+    edit_event(OP1_TAPE_REC, sel, 1, pos, pos, -1, 0);
+    if (mate >= 0) edit_event(OP1_TAPE_REC, mate, 1, pos, pos, -1, 0);   /* the pair's other track: one undo step */
     EXTENT_RESET();
 }
 
 /* record end: tape_controller_set_mode stops the recording, builds the clip from the recorded extent (minimum length
  * and the tape end applied: {channel, start, stop}), adds it and resets the extent at once, so the range comes from
  * the clip. REC after, once the clip row is in. A recording that wrote nothing gets no clip and no after event. */
+/* A take on a linked pair wrote both tracks (kn_rec_lanes, set by either writer): the other track gets the same
+ * clip row. The lanes say what the take wrote, whatever kn_pair_link says now. */
 int kn_rec_clip_add(void *pool, const int32_t *clip)
 {
     int r = CLIPS_ADD(pool, (void *)clip);
     edit_event(OP1_TAPE_REC, clip[0] & 3, 0, clip[1], clip[2], -1, 0);
+    const int p = (clip[0] & 3) ^ 1;
+    if (kn_rec_lanes >> p & 1) {
+        int32_t c[3] = { p, clip[1], clip[2] };
+        static char fail[] = "linked take: no clip on track 1";
+        if (CLIPS_ADD(pool, c) < 0) { fail[sizeof fail - 2] = (char)('1' + p); op1_toast(fail); }
+        edit_event(OP1_TAPE_REC, p, 0, clip[1], clip[2], -1, 0);
+    }
     return r;
 }
 
@@ -846,6 +974,7 @@ void tm_screen_draw(void *scr, int dt)
     STOCK_DRAW(scr, dt);
     tm_scr = scr;
     kn_tape_draw_hooks();
+    kn_pair_draw();                                   /* linked track pairs (kennel/kn_pairs.c) */
 }
 
 void fast_tape_erase(void)
@@ -899,7 +1028,7 @@ int kn_tape_key(int code, int pressed, int tape_screen)
 {
     for (int i = 0; i < n_hooks; i++)
         if (hooks[i]->key && hooks[i]->key(code, pressed, tape_screen)) return 1;
-    return 0;
+    return kn_pair_key(code, pressed, tape_screen);   /* linked track pairs (kennel/kn_pairs.c) */
 }
 
 int kn_tape_knob(int knob, int delta, int tape_screen)

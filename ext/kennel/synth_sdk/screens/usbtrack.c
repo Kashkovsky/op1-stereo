@@ -9,6 +9,7 @@
 #include "../kn_mem.h"                 /* kn_audio_text */
 #include "../kennel/kn_src.h"            /* page 7's named sources (test build) */
 #include "../op1_bus.h"                 /* the tape-track insert */
+#include "../kennel/kn_pairs.h"          /* linked track pairs */
 
 #define TR_SRC   600
 #define TR_N     4
@@ -101,6 +102,7 @@ volatile int16_t tm_g[8] __attribute__((aligned(4))) kn_hot;   /* the tracks' ga
  * resampler, the track pass or the takeover. tp_cyc / tp_nblk = cycles a block. */
 volatile uint32_t tp_t0, tp_cyc, tp_nblk;
 volatile uint8_t tp_fast kn_hot;                          /* this block's takeover is the fast path (tp_mode 2, or a tape strip) */
+volatile uint8_t tp_link kn_hot;                          /* this block's linked pairs (kn_pairs.h): the fast path mixes them */
 
 /* ---- the tape-track insert (op1_bus.h: tape strips) ----
  * kn_tape_kw: the controls per track (seven words + ON), kept here so a plugin's page and the settings write them and
@@ -118,6 +120,27 @@ volatile uint8_t kn_tape_dirty kn_hot, kn_tape_want kn_hot, kn_tape_busy kn_hot,
 int16_t kn_tape_mod[OP1_BUS_NMOD] kn_hot;
 volatile uint8_t kn_tape_mod_fresh kn_hot, kn_tape_fol kn_hot;
 volatile uint32_t kn_tape_sblk, kn_tape_calls, kn_tape_cyc, kn_tape_cy_max;
+/* CPU shed (kennel/kn_shed.c kn_bypass_tick): an overload while a stereo stage runs folds the stages to mono before any
+ * plugin is blamed. kn_tape_wide: the tracks made stereo since kn_bypass_tick last read it (once a block). While
+ * kn_tape_wshed the insert sees every width 0 (the stages fade out and stop, as a width turned to 0) and a width-only
+ * track is not wanted; the player's words stay as set and saved. Latched until a width changes (kn_tape_wsig): the
+ * player turns the stages back on, the load never does, so a load near the limit cannot flap them on and off. */
+volatile uint8_t kn_tape_wide kn_hot, kn_tape_wshed kn_hot;
+static uint32_t kn_tape_wsig;
+static uint32_t kn_tape_widths(void)                        /* the four widths, 7 bits each */
+{
+    uint32_t s = 0;
+    for (int t = 0; t < TR_N; t++) s |= (uint32_t)((kn_tape_kw[t][7] & OP1_TAPE_WIDTH) >> OP1_TAPE_WIDTH_SH) << (7 * t);
+    return s;
+}
+int kn_tape_shed(void)                                      /* 1: shed now; 0: already shed */
+{
+    if (kn_tape_wshed) return 0;
+    kn_tape_wsig = kn_tape_widths();
+    kn_tape_wshed = 1;
+    kn_tape_dirty = 1;
+    return 1;
+}
 int op1_tape_insert(op1_tape_insert_fn fn)
 {
     if (fn && kn_tape_fn && kn_tape_fn != fn) return -1;
@@ -133,12 +156,14 @@ void op1_tape_changed(void) { kn_tape_dirty = 1; }
 static uint8_t kn_tape_wanted(void)                         /* ON and any stage off neutral (op1_bus.h); kn_tape_fol */
 {
     uint8_t m = 0, f = 0;
+    if (kn_tape_wshed && kn_tape_widths() != kn_tape_wsig) kn_tape_wshed = 0;   /* the player moved a width */
+    const uint16_t wb = kn_tape_wshed ? 0 : OP1_TAPE_WIDTH;
     for (int t = 0; t < TR_N; t++) {
         const volatile uint16_t *w = kn_tape_kw[t];
         if (!(w[7] & OP1_TAPE_ON)) continue;
         if (w[7] & OP1_TAPE_FOLLOW) f |= (uint8_t)(1 << t);
         if (w[OP1_BUS_HPF] || w[OP1_BUS_LPF] < 32767 || w[OP1_BUS_GAIN] != 16384 || w[OP1_BUS_DRIVE] ||
-            w[OP1_BUS_LEVEL] != 16384 || (w[7] & OP1_TAPE_WIDTH)) m |= (uint8_t)(1 << t);
+            w[OP1_BUS_LEVEL] != 16384 || (w[7] & wb)) m |= (uint8_t)(1 << t);
     }
     kn_tape_fol = f;
     return m;
@@ -152,7 +177,14 @@ kn_audio_text uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, 
     const uint8_t m = kn_tape_mask;
     if (!fn || !m) return 0;
     uint8_t st = 0;
-    const op1_tape_blk b = { tr, g, (const volatile uint16_t (*)[8])kn_tape_kw, kn_tape_mod_fresh ? kn_tape_mod : 0, m,
+    uint16_t kw0[TR_N][8];
+    const volatile uint16_t (*kw)[8] = kn_tape_kw;
+    if (kn_tape_wshed) {                                    /* shed: the stages see width 0 */
+        for (int t = 0; t < TR_N; t++) for (int c = 0; c < 8; c++) kw0[t][c] = kn_tape_kw[t][c];
+        for (int t = 0; t < TR_N; t++) kw0[t][7] &= (uint16_t)~OP1_TAPE_WIDTH;
+        kw = (const volatile uint16_t (*)[8])kw0;
+    }
+    const op1_tape_blk b = { tr, g, kw, kn_tape_mod_fresh ? kn_tape_mod : 0, m,
                              (uint8_t)(usb_tracks_live || fr_tracks_needed()), (uint8_t)stefan, tr_r, &st };
     const uint32_t t0 = op1_cycles();
     const uint8_t busy = fn(&b);
@@ -163,6 +195,7 @@ kn_audio_text uint8_t kn_tape_run(int16_t (*tr)[64], const volatile int16_t *g, 
 #ifndef OP1_HOST
     sm_cy[SMC_FX] += d;                                     /* the resource monitor's FX class, as the bus insert */
 #endif
+    kn_tape_wide |= (uint8_t)(st & m);
     return (uint8_t)(st & m);
 }
 
@@ -194,10 +227,13 @@ kn_audio_text void tp_decide(void)
     const uint8_t sm = kn_tape_fn ? (uint8_t)(kn_tape_want | kn_tape_busy | (mf ? kn_tape_fol : 0)) : 0;
     kn_tape_mask = sm;                                      /* the tape strips' tracks next block (takeover or STEFAN) */
 #ifndef OP1_HOST
-    const uint8_t strip = (uint8_t)(sm && !tm_live);         /* STEFAN live: tape/tm.c runs the insert on its heads */
+    const uint8_t lk = (uint8_t)(kn_pair_link & 3);         /* linked pairs: only kennel's mix can play them */
+    const uint8_t strip = (uint8_t)((sm || lk) && !tm_live);  /* STEFAN live: tape/tm.c runs the insert on its heads */
 #else
-    const uint8_t strip = sm;
+    const uint8_t lk = (uint8_t)(kn_pair_link & 3);
+    const uint8_t strip = (uint8_t)(sm || lk);
 #endif
+    tp_link = lk;
     tp_on = (uint8_t)((own && (m == 1 || m == 2)) || strip);
     tp_fast = (uint8_t)(strip || m == 2);
     tp_check = (uint8_t)(own && m == 3 && !strip);
@@ -394,15 +430,28 @@ static void tp_rs_lr(const int16_t *ba, const int16_t *bb, volatile int16_t *out
     tr_rs_pair(&j);
 }
 /* the fast path's sum: every track mono (st 0) as before; with stereo tracks (op1_bus.h) one pass per side, the same
- * kernel: L from the track outs, R from tr_r, where a mono track's samples are copied first */
+ * kernel: L from the track outs, R from tr_r, where a mono track's samples are copied first.
+ * Linked pairs (lk, kn_pairs.h): the same sum with the pairs' gains (kn_pair_gains). A track of a pair that the insert
+ * made stereo is first folded to mono, (L + R) / 2: the pair is already the stereo image (for the strip's WIDTH,
+ * L + R = 2x, so the fold is the dry track) */
 static int16_t tp_side[64];                                 /* the side a pass computes and drops */
-static void tp_mix(volatile int16_t *L, volatile int16_t *R, uint8_t st)
+static void tp_mix(volatile int16_t *L, volatile int16_t *R, uint8_t st, uint8_t lk)
 {
-    if (!st) { tp_mix_s(L, R, tm_g, tr_out[0]); return; }
+    const volatile int16_t *g = tm_g;
+    int16_t pg[8];
+    if (lk) {
+        const uint8_t fold = (uint8_t)(st & kn_pair_tracks(lk));
+        for (int t = 0; t < TR_N; t++)
+            if (fold >> t & 1) for (int n = 0; n < 64; n++) tr_out[t][n] = (int16_t)((tr_out[t][n] + tr_r[t][n]) >> 1);
+        st = (uint8_t)(st & ~fold);
+        kn_pair_gains(pg, tm_g, lk);
+        g = pg;
+    }
+    if (!st) { tp_mix_s(L, R, g, tr_out[0]); return; }
     for (int t = 0; t < TR_N; t++)
         if (!(st >> t & 1)) for (int n = 0; n < 64; n++) tr_r[t][n] = tr_out[t][n];
-    tp_mix_s(L, tp_side, tm_g, tr_out[0]);
-    tp_mix_s(tp_side, R, tm_g, tr_r[0]);
+    tp_mix_s(L, tp_side, g, tr_out[0]);
+    tp_mix_s(tp_side, R, g, tr_r[0]);
 }
 /* The fast path's insertion point for per-track processing (the tape strips, kn_tape_run): the four track outs (pre
  * fader, 64 samples each, at 44.1 kHz after R246's resampler) after the gather and before the gains and the sum,
@@ -411,7 +460,7 @@ int32_t tp_resample(int32_t pos, int32_t inc, const int16_t *gain_inc)   /* -> p
 {
     if (tp_fast) {
         tp_gather(pos, inc, gain_inc, 0, 0);
-        tp_mix(TP_L, TP_R, kn_tape_run(tr_out, tm_g, 0));
+        tp_mix(TP_L, TP_R, kn_tape_run(tr_out, tm_g, 0), tp_link);
     } else {
         tp_gather(pos, inc, gain_inc, GB_A, GB_B);
         tp_rs_lr(GB_A, GB_B, TP_L, TP_R, pos, inc, gain_inc);

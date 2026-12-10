@@ -88,6 +88,26 @@ objects) plus an assumed ~50 cycles per cold 32-byte line. None is measured on a
 - **To measure on a unit:** `kn_tape_cyc / kn_tape_calls` and `kn_tape_cy_max` (`usbtrack.c`) time the insert,
   stage included. `tp_cyc / tp_nblk` times the whole tape mix. Read both with a width on and off.
 
+## Under overload
+
+hundekraft's last-resort guard bypasses the heaviest plugin after 64 callbacks in a row overrun the block
+(`dispatcher.c` `bypass_blame`). The stereo stages add to the block but are not a plugin, so a heavy FX would take
+the blame for their load. The guard now sheds them first.
+
+- If the guard's count is reached in a block where a stereo stage ran, `kn_bypass_tick` (`kennel/kn_shed.c`) sheds
+  the stages instead of blaming a plugin. The toast reads `tape width off: CPU`. The count restarts. A plugin is
+  blamed only if 64 more overruns follow with the stages shed.
+- While shed, `kn_tape_run` (`screens/usbtrack.c`) hands the insert its words with every width at 0. Each stage fades
+  out over at most 12 blocks and stops, exactly as when blue goes to 0 %. A track that is ON only for its width
+  leaves the takeover. The player's words stay as set and are saved unchanged. Linked pairs keep playing.
+- The shed is latched until the player moves any WIDTH (or loads a tape with other widths). It does not come back
+  when the load drops. A guard that waits 64 blocks cannot tell whether the stages fit again without trying them, so
+  an automatic return near the limit would switch the width on and off every ~100 ms with a toast each time.
+- With no stage running, the guard decides on exactly the blocks it did before. The per-plugin budget (a render over
+  193k cycles 64 times in a row) is unchanged: it times the plugin's own render, which the stages do not add to.
+- `kn_drum_synth.c` keeps its own overrun count per drum provider. It is not shed-aware, so the drum synth can still
+  be muted on the same block the stages are shed.
+
 ## Hardware test checklist
 
 Prepare a tape with recognisable mono material on two tracks, such as a drum loop on track 1 and a sustained chord on
@@ -118,6 +138,10 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
     - *Expected:* the width, time and ON settings return on the first tape. The second tape has its own settings.
 11. **CPU.** With two wide tracks, a busy synth and three FX, watch the resource monitor (sysmon page 7) and listen.
     - *Expected:* no dropouts. FX class time rises by well under 1 %.
+12. **Overload.** With two wide tracks, load the unit until it overruns (heavy FX such as SISTER on every position,
+    plus a dense synth part).
+    - *Expected:* `tape width off: CPU` first, and both tracks fold to centre without a click. An FX is bypassed only
+      if the overload goes on. Turning blue on the WIDTH stop brings the width back.
 
 ## What to listen for if it fails
 
@@ -160,6 +184,10 @@ track 2. Leave pan centred. Listen on headphones, and once on a single speaker o
   out, full scale). It also checks `ts_block` with widths at 0, and on a mono core, against 3.3.2's `ts_block`
   (`ref_ts_block_332.h`) over 6,000 random blocks, and that two stages switched on together start in different
   blocks, each from a silent line.
+- `cpu_shed_test.c` runs the core's insert path with the real strip and the guard's count. An overload with a width
+  sheds the width (one toast, mono within 13 blocks) and blames no plugin until 64 more overruns. The shed holds
+  under low load and ends when the width moves. With no width, 20,000 random blocks blame on the base count's
+  blocks.
 - `strip_width_page_test.c` drives the WIDTH stop through the feature's input, event and overlay. It covers the
   keys, the cap, lines of at most 16 px, the `4:` and `3:` rows (a time alone saves as `3:`), and a tape switch.
 

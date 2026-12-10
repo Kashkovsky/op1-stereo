@@ -511,6 +511,7 @@ static void do_switch(int to)
     cur = (int8_t)to;
     load_tape_state(fresh);
     note_tape(to);
+    { extern void kn_pair_load(void); kn_pair_load(); }   /* the new tape's linked pairs (kennel/kn_pairs.c) */
     kn_event(OP1_EV_TAPE_SWITCH, from | to << 8);
     if (op1_setting_get("tapes", "last", 0) != to + 1) op1_setting_set("tapes", "last", to + 1);   /* main loop, once a switch is done */
 }

@@ -151,6 +151,9 @@ kn_audio_text void kn_bus_post_site(int pos, int16_t *bus)
     if (fx_due(pos)) h.armed = (uint8_t)(pos + 1);
     else run(pos, bus, 0, 2);
 }
+/* a post insert is on at pos (its owner's flag, not a tail ringing out): dispatcher.c keeps a stereo slot FX mono
+ * then, since the insert processes the bus only. Not the arm: that follows the gate's tail, and the FX would flap */
+kn_audio_text int kn_bus_post_on(int pos) { const volatile uint8_t *u = h.gate_ui; return h.insert && h.post[pos] && (!u || u[pos]); }
 /* the end of every mono FX render (kennel/kn_declick.c kn_dc_mono, after the declick) */
 kn_audio_text void kn_bus_after_fx(int16_t *bus)
 {

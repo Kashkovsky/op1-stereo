@@ -17,6 +17,7 @@ const int16_t *tr_host_coef = coef;
 int16_t tr_host_gain = 32767;
 volatile uint8_t sc_blk, tr_at;
 int fr_tracks_needed(void) { return 0; }
+volatile uint8_t kn_pair_link;                       /* kennel/kn_pairs.c: nothing linked */
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)

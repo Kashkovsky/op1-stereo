@@ -75,7 +75,32 @@ kn_audio_text void kn_shed_rendered(int v, uint32_t cycles)
 kn_audio_text static void kill(int v) { volatile int32_t *s = VS(v); s[1] = 0; s[0] = 8; seen_age[v] = 0x7FFFFFFF; }
 
 static uint16_t over_blocks kn_hot;
-kn_audio_text int kn_bypass_tick(uint32_t used) { return kn_overrun_tick(&over_blocks, used); }
+extern volatile uint8_t kn_tape_wide;                    /* screens/usbtrack.c: the tape's stereo stages */
+int kn_tape_shed(void);
+void op1_toast(const char *text);
+static __attribute__((noinline)) int tape_shed(void)    /* once per overload: out of the hot section */
+{
+    if (!kn_tape_shed()) return 0;
+    op1_toast("tape width off: CPU");
+    return 1;
+}
+/* An overload while a tape stereo stage ran this block sheds the stages (latched, usbtrack.c) instead of a plugin, and
+ * the count restarts: a plugin is blamed only if the overruns go on without them. */
+extern volatile uint8_t kn_side_ran, kn_side_shed;       /* kennel/kn_side.c: a stereo slot FX rendered; shed */
+static __attribute__((noinline)) int side_shed(void)    /* once per overload: a shed slot FX never runs stereo again */
+{
+    kn_side_shed = 1;
+    op1_toast("FX stereo off: CPU");
+    return 1;
+}
+/* Then, an overload while the synth / drum FX ran stereo turns that to mono before the FX itself is bypassed: the
+ * stereo render is the part the slot did not cost before. Latched until the slot's FX changes (kn_side.h). */
+kn_audio_text int kn_bypass_tick(uint32_t used)
+{
+    const uint8_t wide = kn_tape_wide, side = kn_side_ran;
+    kn_tape_wide = 0; kn_side_ran = 0;
+    return kn_overrun_tick(&over_blocks, used) && !(wide && tape_shed()) && !(side && side_shed());
+}
 
 kn_audio_text int kn_shed_end(uint32_t used)
 {

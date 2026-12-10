@@ -154,6 +154,7 @@ void kn_core_service(void)                                      /* main loop */
     kn_text_service();                                          /* a finished text entry's done */
     kn_storage_service();                                       /* the storage walk, a few entries per pass */
     kn_flash_service();                                         /* the flash check, a few pages per pass */
+    { extern void kn_l1dump_service(void); kn_l1dump_service(); }   /* L1 dump, one chunk a pass (kn_l1dump.c) */
     { extern void kn_presets_service(void) __attribute__((weak)); if (kn_presets_service) kn_presets_service(); }   /* preset tools (kn_preset_tools.c) */
     /* Firmware-only audio flag; fake-core hosts have no R246 sampler state. */
 #ifndef OP1_HOST

@@ -311,10 +311,13 @@ L1_TRAMP, L1_TRAMP_MAX = 0xFFA0BFB4, 0xFFA0C000 - 0xFFA0BFB4
 # L1_PCCALLS / l1_patches.json. Listed here for the collision check: its block over R246's game-mode range and its
 # three CALL pokes (each inside one 8-byte DTEST block: written atomically while audio runs).
 STEFAN_L1, STEFAN_L1_ROOM = 0xFFA01D60, 0xFFA020A8 - 0xFFA01D60
-STEFAN_POKES = {0xFFA0217A: ('tm_l1_rec', bytes.fromhex('00e3dd20')),      # CALL tape_record_block -> tm_rec_entry
-                0xFFA02DCA: ('tm_l1_rec', bytes.fromhex('00e3b51a')),      # .. the other call site
-                0xFFA06E04: ('tm_l1_tpskip', bytes.fromhex('30e41a00'))}   # tape_play_mix gather head: R0 = [SP + 0x68]
-assert all((a & 7) + len(o) <= 8 for a, (_, o) in STEFAN_POKES.items())
+STEFAN_POKES = {0xFFA06E04: ('tm_l1_tpskip', bytes.fromhex('30e41a00'))}   # tape_play_mix gather head: R0 = [SP + 0x68]
+# The tape record call (kennel/kn_rec.c): written by DTEST while a pair is linked or STEFAN is on, and so also on
+# the main loop's first pass when a tape already has a link saved (kn_pair_load). Never written into the LDR, so not
+# in L1_PCCALLS / l1_patches.json either. Here for the collision check.
+REC_POKES = {0xFFA0217A: ('l1_tramp_rec', bytes.fromhex('00e3dd20')),      # CALL tape_record_block 0xFFA06334
+             0xFFA02DCA: ('l1_tramp_rec', bytes.fromhex('00e3b51a'))}      # .. the other call site
+assert all((a & 7) + len(o) <= 8 for a, (_, o) in {**STEFAN_POKES, **REC_POKES}.items())
 # KN_L1_RUNTIME (default 1): the encrypted L1 blocks stay as TE built them and kennel/kn_l1rt.c writes the pokes above
 # at boot through DTEST (build/kn_l1rt_table.c: address, kind, target symbol, original bytes; no keys, no recorded
 # byte differences). KN_L1_RUNTIME=0: the old path, the pokes in the encrypted LDR blocks (l1_patches.json "ops",
@@ -506,7 +509,7 @@ def build(engs, fxs):
     write_l1_runtime_table()
     engs, fxs = builtin(engs), builtin(fxs)
     diag = kn_diag()                                               # test build: page 7's diagnostic core (kn_diag, kn_astack)
-    srcs = ['dispatcher.c', 'build/engines_table.c', 'kennel/kn_lfo.c', 'kennel/kn_lfo_rec.c', 'screens/iterlab.c', 'screens/sysmon_core.c', 'screens/usbtrack.c', 'screens/settings_store.c', 'kennel/kn_tape.c', 'kennel/kn_tapesvc.c', 'kennel/kn_tapes.c', 'screens/sampedit.c', 'screens/fxroute.c', 'screens/mlfo.c', 'screens/mixaux.c', 'drumplus/dp_voice.c', 'drumplus/dp_plus.c', 'drumplus/dp_fw.c', 'drumplus/dp_ui.c', 'devupd/du.c', 'devupd/du_preset.c', 'devupd/du_fw.c', 'kennel/kn_presets.c', 'screens/duprompt.c', 'kennel/kn_load.c', 'kennel/kn_boot.c', 'kennel/kn_exports.c', 'kennel/kn_features.c', 'kennel/kn_pages.c', 'screens/soon.c', 'plugload/op1p_load.c', 'kennel/kn_core.c', 'kennel/kn_screens.c', 'kennel/kn_artcache.c', 'kennel/kn_gfx.c', 'screens/guiskip.c', 'screens/tapecache.c', 'kennel/kn_settings.c', 'kennel/kn_setpage.c', 'kennel/kn_inv.c', 'kennel/kn_text.c', 'kennel/kn_save.c', 'kennel/kn_preset_tools.c', 'kennel/kn_storage.c', 'kennel/kn_flash.c', 'kennel/kn_midi.c', 'kennel/kn_mx.c', 'kennel/kn_ccmap.c', 'kennel/kn_sampler.c', 'kennel/kn_clips.c', 'kennel/kn_files.c', 'kennel/kn_seq.c', 'kennel/kn_patch_safe.c', 'kennel/kn_patch_sql.c', 'bgsave.c'] + [s for e in engs for s in [e['source']] + e.get('extra_sources', [])] + [s for f in fxs for s in [f['source']] + f.get('extra_sources', [])]
+    srcs = ['dispatcher.c', 'build/engines_table.c', 'kennel/kn_lfo.c', 'kennel/kn_lfo_rec.c', 'screens/iterlab.c', 'screens/sysmon_core.c', 'screens/usbtrack.c', 'screens/settings_store.c', 'kennel/kn_tape.c', 'kennel/kn_pairs.c', 'kennel/kn_rec.c', 'kennel/kn_side.c', 'kennel/kn_l1dump.c', 'kennel/kn_tapesvc.c', 'kennel/kn_tapes.c', 'screens/sampedit.c', 'screens/fxroute.c', 'screens/mlfo.c', 'screens/mixaux.c', 'drumplus/dp_voice.c', 'drumplus/dp_plus.c', 'drumplus/dp_fw.c', 'drumplus/dp_ui.c', 'devupd/du.c', 'devupd/du_preset.c', 'devupd/du_fw.c', 'kennel/kn_presets.c', 'screens/duprompt.c', 'kennel/kn_load.c', 'kennel/kn_boot.c', 'kennel/kn_exports.c', 'kennel/kn_features.c', 'kennel/kn_pages.c', 'screens/soon.c', 'plugload/op1p_load.c', 'kennel/kn_core.c', 'kennel/kn_screens.c', 'kennel/kn_artcache.c', 'kennel/kn_gfx.c', 'screens/guiskip.c', 'screens/tapecache.c', 'kennel/kn_settings.c', 'kennel/kn_setpage.c', 'kennel/kn_inv.c', 'kennel/kn_text.c', 'kennel/kn_save.c', 'kennel/kn_preset_tools.c', 'kennel/kn_storage.c', 'kennel/kn_flash.c', 'kennel/kn_midi.c', 'kennel/kn_mx.c', 'kennel/kn_ccmap.c', 'kennel/kn_sampler.c', 'kennel/kn_clips.c', 'kennel/kn_files.c', 'kennel/kn_seq.c', 'kennel/kn_patch_safe.c', 'kennel/kn_patch_sql.c', 'bgsave.c'] + [s for e in engs for s in [e['source']] + e.get('extra_sources', [])] + [s for f in fxs for s in [f['source']] + f.get('extra_sources', [])]
     srcs = [s for s in srcs if not s.startswith('drumplus/')] + ['kennel/kn_drum.c']   # drum+: plugins/drumplus (feature)
     srcs += ['kennel/kn_drum_synth.c', 'kennel/kn_input.c', 'kennel/kn_eng_hooks.c', 'kennel/kn_bus.c', 'kennel/kn_validate.c', 'kennel/kn_sound.c', 'kennel/kn_shed.c', 'kennel/kn_tombola.c', 'kennel/kn_declick.c', *(['kennel/kn_diag.c', 'kennel/kn_astack.c'] if diag else []), 'kennel/kn_l1.c', 'f3/him_f3.c', 'f3/him_f3_fill.c', 'f3/him_f3_trace.c', 'kennel/kn_l1rt.c', 'build/kn_l1rt_table.c', 'kennel/kn_dec.c', 'kennel/kn_sampler_guard.c', 'kennel/kn_boottime.c', 'kennel/kn_preset_store.c', 'kennel/kn_lzscr.c', 'kennel/kn_svgvar.c', 'kennel/kn_keys.c', 'kennel/kn_midiout.c', 'kennel/kn_wdog.c', 'kennel/kn_crash.c', 'samplerplus/sp_core.c', 'screens/sbrowse.c']
     print(f'kennel core: {"test build (KN_DIAG=1, monitor page 7)" if diag else "release build (no page 7)"}'
@@ -686,6 +689,7 @@ def patch_ranges():
           (L1_TRAMP, L1_TRAMP + L1_TRAMP_MAX, 'L1 trampolines'),
           (STEFAN_L1, STEFAN_L1 + STEFAN_L1_ROOM, 'STEFAN L1 block')]
     r += [(a, a + len(o), f'STEFAN_POKES {sym}') for a, (sym, o) in STEFAN_POKES.items()]
+    r += [(a, a + len(o), f'REC_POKES {sym}') for a, (sym, o) in REC_POKES.items()]
     return r
 
 def check_collisions():
