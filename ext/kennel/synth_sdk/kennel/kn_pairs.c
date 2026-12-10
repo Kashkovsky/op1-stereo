@@ -51,12 +51,17 @@ static uint64_t now_cycles(void)                                     /* CYCLES2:
 volatile uint8_t kn_pair_link;
 int op1_tape_partner(int track) { return kn_pair_partner(kn_pair_link, track); }
 
-static char key_of[] = "link1";
-static const char *link_key(void) { key_of[4] = (char)('1' + (op1_tape_current() & 3)); return key_of; }
+/* the current tape's setting key into the caller's k (KeyHandler and the main loop each have their own) */
+static const char *link_key(char k[6])
+{
+    k[0] = 'l'; k[1] = 'i'; k[2] = 'n'; k[3] = 'k'; k[4] = (char)('1' + (op1_tape_current() & 3)); k[5] = 0;
+    return k;
+}
 
 void kn_pair_load(void)
 {
-    const int32_t v = op1_setting_get("pairs", link_key(), 0);
+    char k[6];
+    const int32_t v = op1_setting_get("pairs", link_key(k), 0);
     kn_pair_link = (uint8_t)(v & 3);
 }
 
@@ -97,8 +102,9 @@ int kn_pair_key(int code, int pressed, int tape_screen)
             return 1;
         }
         const uint8_t now = (uint8_t)(kn_pair_link ^ (1 << p));
+        char key[6];
         kn_pair_link = now;
-        op1_setting_set("pairs", link_key(), now);
+        op1_setting_set("pairs", link_key(key), now);
         op1_toast(msg[p][now >> p & 1]);
         if ((now >> p & 1) && op1_tape_track() == 2 * p + 1 && !op1_tape_stefan()) {   /* the pair is selected by its odd track */
             KEY_DISPATCH(KEY_T1 + 2 * p, 1); KEY_DISPATCH(KEY_T1 + 2 * p, 0);
