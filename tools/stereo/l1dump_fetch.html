@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OP-1 L1 dump</title>
-<!-- Fetches kn_l1dump.bin from the OP-1 over USB MIDI (devupd command 15, L1DUMP). Steps: docs/stereo/l1-dump.md.
+<!-- Makes a dump on the OP-1 (devupd command 16, L1MAKE) and fetches kn_l1dump.bin over USB MIDI (command 15,
+     L1DUMP). Steps: docs/stereo/l1-dump.md.
      Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). -->
 <style>
   :root { color-scheme: light dark; }
@@ -15,17 +16,24 @@
 </head>
 <body>
 <h1>OP-1 L1 dump</h1>
-<p>Copies <code>kn_l1dump.bin</code> from an OP-1 running the op1-stereo l1-dump firmware to this computer. Open this
-file in Chrome or Edge, close the hundekraft workshop page, connect the OP-1 by USB (not in disk mode), make a dump on the
-OP-1 first (tape mode, hold Shift and HELP, press T4).</p>
+<p>Makes <code>kn_l1dump.bin</code> on an OP-1 running the op1-stereo l1-dump firmware and copies it to this computer.
+Open this file in Chrome or Edge, close the hundekraft workshop page, connect the OP-1 by USB (not in disk mode) and
+stop its tape. <b>Make dump</b> asks the OP-1 for a dump and saves it here; <b>Fetch dump</b> only copies the dump that
+is already on the OP-1.</p>
 <p><button id="connect">Connect</button> from <select id="in"></select> to <select id="out"></select></p>
-<p><button id="fetch" disabled>Fetch dump</button> <progress id="bar" value="0" max="1"></progress></p>
+<p><button id="make" disabled>Make dump</button> <button id="fetch" disabled>Fetch dump</button>
+<progress id="bar" value="0" max="1"></progress></p>
 <p id="log"></p>
 <script>
 'use strict';
-var HDR = [0xF0, 0x00, 0x20, 0x76, 0x7D], L1DUMP = 15, REPLY = 0x40;
+var HDR = [0xF0, 0x00, 0x20, 0x76, 0x7D], L1DUMP = 15, L1MAKE = 16, REPLY = 0x40;
 var STATUS = { 1: 'this firmware has no L1 dump command: flash the l1-dump build',
                5: 'offset past the end', 7: 'no dump on the OP-1 (or one is being written): make one first' };
+var POLL = 0, START = 1;                                /* L1MAKE action (devupd/du.h) */
+var BUSY = 1, SAVED = 2, FAILED = 3;                    /* L1MAKE state */
+var WHY = { 1: 'stop the tape first (it plays, records or winds, or the album records)',
+            2: 'leave disk mode first', 3: 'the OP-1 has less than 8 MiB of flash free',
+            4: 'a file write on the OP-1 failed', 5: 'the OP-1 is already making a dump' };
 
 function pack7(b) {                                     /* devupd/du.c du_pack7: 7 bytes -> MSB byte + 7 low halves */
   var o = [];
@@ -44,28 +52,59 @@ function unpack7(b) {
   }
   return o;
 }
-function request(seq, off) {
-  var le = [off & 255, off >>> 8 & 255, off >>> 16 & 255, off >>> 24];
-  return Uint8Array.from(HDR.concat([L1DUMP, seq & 0x7F, seq >> 7 & 0x7F], pack7(le), [0xF7]));
+function message(cmd, seq, bytes) {
+  return Uint8Array.from(HDR.concat([cmd, seq & 0x7F, seq >> 7 & 0x7F], pack7(bytes), [0xF7]));
 }
-function parseReply(m, seq) {                           /* -> {status, total, data} for our reply, else null */
-  if (m.length < 10 || m[m.length - 1] !== 0xF7 || m[5] !== (L1DUMP | REPLY) || (m[6] | m[7] << 7) !== seq) return null;
+function request(seq, off) {
+  return message(L1DUMP, seq, [off & 255, off >>> 8 & 255, off >>> 16 & 255, off >>> 24]);
+}
+function le32(p, at) { return (p[at] | p[at + 1] << 8 | p[at + 2] << 16 | p[at + 3] << 24) >>> 0; }
+function parseReply(m, seq, cmd) {                      /* -> {status, total, data, pl} for our reply, else null */
+  if (m.length < 10 || m[m.length - 1] !== 0xF7 || m[5] !== (cmd | REPLY) || (m[6] | m[7] << 7) !== seq) return null;
   for (var i = 0; i < HDR.length; i++) if (m[i] !== HDR[i]) return null;
   var p = unpack7(Array.from(m.slice(8, m.length - 1)));
   if (!p.length) return null;
-  var total = p.length >= 5 ? (p[1] | p[2] << 8 | p[3] << 16 | p[4] << 24) >>> 0 : 0;
-  return { status: p[0], total: total, data: Uint8Array.from(p.slice(5)) };
+  return { status: p[0], total: p.length >= 5 ? le32(p, 1) : 0, data: Uint8Array.from(p.slice(5)), pl: p };
 }
-function ask(input, output, seq, off, ms) {             /* one request, its reply or null after ms */
+function exchange(input, output, msg, seq, cmd, ms) {   /* one request, its reply or null after ms */
   return new Promise(function (done) {
     var timer = setTimeout(function () { input.onmidimessage = null; done(null); }, ms);
     input.onmidimessage = function (e) {
-      var r = parseReply(e.data, seq);
+      var r = parseReply(e.data, seq, cmd);
       if (!r) return;
       clearTimeout(timer); input.onmidimessage = null; done(r);
     };
-    output.send(request(seq, off));
+    output.send(msg);
   });
+}
+function ask(input, output, seq, off, ms) { return exchange(input, output, request(seq, off), seq, L1DUMP, ms); }
+function sleep(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+
+var makeSeq = 0;
+async function tell(input, output, action, ms) {        /* one L1MAKE command, five tries; null if none was answered */
+  var r = null;
+  for (var tries = 0; tries < 5 && !r; tries++) {
+    makeSeq = (makeSeq + 1) & 0x3FFF;
+    r = await exchange(input, output, message(L1MAKE, makeSeq, [action]), makeSeq, L1MAKE, ms || 1000);
+  }
+  return r;
+}
+function refusal(r) { return WHY[r.pl[2]] || STATUS[r.status] || 'OP-1 status ' + r.status; }
+async function makeDump(input, output, progress, ms, every) {   /* ask for a dump, wait until the OP-1 saved it */
+  var r = await tell(input, output, START, ms);          /* it only sets a flag, so the reply is immediate */
+  if (!r) throw new Error('no answer from the OP-1: is it connected by USB and out of disk mode?');
+  if (r.status) throw new Error('the OP-1 will not make a dump: ' + refusal(r));
+  for (;;) {                                            /* STATUS, until the main loop is through the 2 KiB steps */
+    r = await tell(input, output, POLL, ms);
+    if (!r) throw new Error('the OP-1 stopped answering while it made the dump');
+    if (r.status) throw new Error('the OP-1 will not say how the dump goes: ' + refusal(r));
+    var state = r.pl[1], total = le32(r.pl, 7);
+    progress(le32(r.pl, 3), total);
+    if (state === SAVED) return total;
+    if (state === FAILED) throw new Error('the dump failed on the OP-1: ' + refusal(r));
+    if (state !== BUSY) throw new Error('the OP-1 did not start the dump');
+    await sleep(every === undefined ? 100 : every);
+  }
 }
 async function fetchDump(input, output, progress, ms) {   /* the whole file, as the OP-1 has it */
   var parts = [], off = 0, total = -1, seq = 0;
@@ -103,23 +142,39 @@ document.getElementById('connect').onclick = async function () {
     var midi = await navigator.requestMIDIAccess({ sysex: true });
     ports.in = Array.from(midi.inputs.values()); ports.out = Array.from(midi.outputs.values());
     fill('in', ports.in); fill('out', ports.out);
-    document.getElementById('fetch').disabled = !ports.in.length || !ports.out.length;
-    log(ports.in.length ? 'Connected. Pick the OP-1 in both lists, then Fetch dump.' : 'No MIDI ports: is the OP-1 connected?');
+    var none = !ports.in.length || !ports.out.length;
+    document.getElementById('fetch').disabled = document.getElementById('make').disabled = none;
+    log(ports.in.length ? 'Connected. Pick the OP-1 in both lists, then Make dump.' : 'No MIDI ports: is the OP-1 connected?');
   } catch (e) { log('MIDI access refused: ' + e.message + '. Allow MIDI (SysEx) for this page and try again.'); }
 };
-document.getElementById('fetch').onclick = async function () {
-  var input = ports.in[document.getElementById('in').value], output = ports.out[document.getElementById('out').value];
-  var bar = document.getElementById('bar'), btn = document.getElementById('fetch');
-  btn.disabled = true; log('Fetching...');
+function picked() {
+  return { input: ports.in[document.getElementById('in').value], output: ports.out[document.getElementById('out').value],
+           bar: document.getElementById('bar') };
+}
+function busy(yes) { document.getElementById('fetch').disabled = document.getElementById('make').disabled = yes; }
+async function saveDump(p) {                            /* the dump on the OP-1 -> the Downloads folder */
+  var data = await fetchDump(p.input, p.output, function (n, t) { p.bar.max = t; p.bar.value = n; });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+  a.download = 'kn_l1dump.bin'; document.body.appendChild(a); a.click(); a.remove();
+  log('Saved kn_l1dump.bin, ' + data.length + ' bytes (your Downloads folder). Check it:\n' +
+      '  python3 tools/stereo/l1dump_check.py ~/Downloads/kn_l1dump.bin');
+}
+document.getElementById('make').onclick = async function () {
+  var p = picked();
+  busy(true); log('Asking the OP-1 for a dump...');
   try {
-    var data = await fetchDump(input, output, function (n, t) { bar.max = t; bar.value = n; });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-    a.download = 'kn_l1dump.bin'; document.body.appendChild(a); a.click(); a.remove();
-    log('Saved kn_l1dump.bin, ' + data.length + ' bytes (your Downloads folder). Check it:\n' +
-        '  python3 tools/stereo/l1dump_check.py ~/Downloads/kn_l1dump.bin');
+    await makeDump(p.input, p.output, function (n, t) { p.bar.max = t; p.bar.value = n; });
+    log('L1 dump saved on the OP-1. Fetching it...');
+    await saveDump(p);
   } catch (e) { log('Failed: ' + e.message); }
-  btn.disabled = false;
+  busy(false);
+};
+document.getElementById('fetch').onclick = async function () {
+  var p = picked();
+  busy(true); log('Fetching...');
+  try { await saveDump(p); } catch (e) { log('Failed: ' + e.message); }
+  busy(false);
 };
 </script>
 </body>

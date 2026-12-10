@@ -1,8 +1,10 @@
-// Host test: tools/stereo/l1dump_fetch.html's fetch against the device's real replies. l1dump_test wrote them
-// (l1dump_replies.bin: u32 offset, u8 length, the SysEx reply from devupd/du.c du_handle) next to the dump they came
-// from (l1dump_served.bin). A fake MIDI port answers each request with the recorded reply for its offset, under the
-// request's seq. Checks: the page assembles exactly the dump file, survives a lost reply and a late one, and reports a
-// firmware without the command. Usage: node tests/stereo/l1dump_fetch_test.mjs <out-dir> (tests/stereo/run.sh).
+// Host test: tools/stereo/l1dump_fetch.html's two jobs against the device's real replies. l1dump_test wrote them:
+// l1dump_replies.bin (u32 offset, u8 length, the L1DUMP reply from devupd/du.c du_handle) next to the dump they came
+// from (l1dump_served.bin), and l1dump_make.bin (u8 action, u8 length, the L1MAKE reply) for the whole make exchange.
+// A fake MIDI port answers each request with the recorded reply, under the request's seq. Checks: Make dump asks once
+// and polls to the end, a refused or failed dump says why, the fetch assembles exactly the dump file, survives a lost
+// reply and a late one, and a firmware without the commands is reported.
+// Usage: node tests/stereo/l1dump_fetch_test.mjs <out-dir> (tests/stereo/run.sh).
 // Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +24,11 @@ const replies = new Map();
 for (let i = 0; i < recs.length;) {
   const off = recs.readUInt32LE(i), n = recs[i + 4];
   replies.set(off, recs.subarray(i + 5, i + 5 + n)); i += 5 + n;
+}
+const made = readFileSync(`${out}/l1dump_make.bin`), makeRecs = [];
+for (let i = 0; i < made.length;) {
+  const action = made[i], n = made[i + 1];
+  makeRecs.push({ action, reply: made.subarray(i + 2, i + 2 + n) }); i += 2 + n;
 }
 
 let fails = 0, checks = 0;
@@ -43,6 +50,44 @@ function device({ drop = new Set(), late = new Set(), status = 0 } = {}) {   // 
   };
   return { input, output, seen };
 }
+
+function maker(replies) {                       // an OP-1 that answers L1MAKE from `replies`, in order, the last one on
+  const input = { onmidimessage: null }, actions = [];   // repeat; an empty list never answers
+  let at = 0;
+  const output = {
+    send(m) {
+      actions.push(ctx.unpack7(Array.from(m.slice(8, m.length - 1)))[0]);
+      if (!replies.length) return;
+      const r = Uint8Array.from(replies[at < replies.length ? at++ : replies.length - 1]);
+      r[6] = m[6]; r[7] = m[7];                                              // the request's seq
+      setTimeout(() => input.onmidimessage && input.onmidimessage({ data: r }), 0);
+    },
+  };
+  return { input, output, actions };
+}
+const u32 = v => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24];
+const makeReply = (status, state, why, done = 0, total = 65584) =>            // one the device never gave (refusals)
+  Uint8Array.from([0xF0, 0, 0x20, 0x76, 0x7D, 0x50, 0, 0,
+                   ...ctx.pack7([status, state, why, ...u32(done), ...u32(total)]), 0xF7]);
+const shortReply = status => Uint8Array.from([0xF0, 0, 0x20, 0x76, 0x7D, 0x50, 0, 0, ...ctx.pack7([status]), 0xF7]);
+
+let polled = 0;
+const dev = maker(makeRecs.map(r => r.reply));
+const size = await ctx.makeDump(dev.input, dev.output, () => polled++, 30, 0);
+check(size === dump.length, `made a dump of ${size} bytes (the file is ${dump.length})`);
+check(dev.actions.join() === makeRecs.map(r => r.action).join(),
+      `one start then ${dev.actions.length - 1} status polls, as the device answered`);
+check(polled === makeRecs.length - 1, `progress per poll: ${polled}`);
+
+const refused = await ctx.makeDump(...Object.values(maker([makeReply(2, 2, 1)])).slice(0, 2), () => {}, 30, 0).catch(e => e);
+check(/stop the tape first/.test(refused.message), `refused: ${refused.message}`);
+const failed = await ctx.makeDump(...Object.values(maker([makeReply(0, 1, 0), makeReply(0, 3, 4)])).slice(0, 2),
+                                  () => {}, 30, 0).catch(e => e);
+check(/file write on the OP-1 failed/.test(failed.message), `failed while it ran: ${failed.message}`);
+const noCmd = await ctx.makeDump(...Object.values(maker([shortReply(1)])).slice(0, 2), () => {}, 30, 0).catch(e => e);
+check(/no L1 dump command/.test(noCmd.message), `a core without L1MAKE: ${noCmd.message}`);
+const mute = await ctx.makeDump(...Object.values(maker([])).slice(0, 2), () => {}, 5, 0).catch(e => e);
+check(/no answer/.test(mute.message), `unanswered start: ${mute.message}`);
 
 let progressed = 0;
 const got = await ctx.fetchDump(device().input, device().output, () => progressed++, 200).catch(e => e);
