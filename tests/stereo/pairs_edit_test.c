@@ -183,7 +183,9 @@ void op1_toast(const char *t) { last_toast = t; toasts++; }
 int32_t op1_setting_get(const char *f, const char *k, int32_t d) { (void)f; (void)k; return d; }
 void op1_setting_set(const char *f, const char *k, int32_t v) { (void)f; (void)k; (void)v; }
 int op1_tape_current(void) { return 0; }
-int op1_tape_stefan(void) { return 0; }
+static int stefan;
+int op1_tape_stefan(void) { return stefan; }
+volatile uint8_t tm_rec_lanes;                           /* tape/tm.c: the lanes a STEFAN take wrote */
 int op1_tape_track(void) { return host_track; }
 int32_t op1_tape_pos_get(void) { return host_pos_q6 >> 6; }
 
@@ -356,16 +358,43 @@ int main(void)
     CHECK(kn_pair_clip_side(0)[5] == pat(0, A + 5) && kn_pair_clip_side(1)[5] == pat(1, A + 5), "the sides after a swap");
     CHECK(!kn_pair_clip_side(2) && op1_tape_partner(0) == 1 && op1_tape_partner(2) == -1, "other tracks: none");
 
-    /* 9. recording: R246's take is mono. On a linked pair it goes into the odd track, the even one stays as it is */
-    reset(); kn_pair_link = 1; host_track = 1; host_pos_q6 = A << 6;
+    /* 9. recording with STEFAN off: R246's take is mono. On a linked pair it goes into the odd track, the even one stays
+     *    as it is, and a toast says stereo takes need STEFAN */
+    reset(); kn_pair_link = 1; host_track = 1; host_pos_q6 = A << 6; tm_rec_lanes = 3;
     kn_rec_start();
     CHECK(host_track == 0 && has_ev(OP1_TAPE_REC, 0, 1, A, A) && ev_on(1) == 0, "REC on track 2 of a pair records track 1");
-    kn_pair_link = 0; host_track = 1; nev = 0;
+    CHECK(toasts == 1 && !strcmp(last_toast, "stereo takes need STEFAN on") && !tm_rec_lanes, "STEFAN off on a pair: the toast");
+    kn_pair_link = 0; host_track = 1; nev = 0; toasts = 0;
     kn_rec_start();
-    CHECK(host_track == 1 && has_ev(OP1_TAPE_REC, 1, 1, A, A), "unlinked: the selected track");
+    CHECK(host_track == 1 && has_ev(OP1_TAPE_REC, 1, 1, A, A) && !toasts, "unlinked: the selected track, no toast");
     {   const int32_t c[3] = { 0, A, B }; nev = 0; kn_pair_link = 1;
         kn_rec_clip_add(pool, c);
         CHECK(clips_of(0, cl) == 1 && clips_of(1, cl) == 0 && ev_on(1) == 0, "the take's clip on track 1 only"); }
+
+    /* 10. STEFAN on: a take on a linked pair writes both tracks (tape/tm.c, tm_rec_lanes): both tracks' before events at
+     *     the start (one undo step), the other track's clip row and after event at the end */
+    reset(); stefan = 1; kn_pair_link = 1; host_track = 1; host_pos_q6 = A << 6; tm_rec_lanes = 3;
+    kn_rec_start();
+    CHECK(host_track == 1 && has_ev(OP1_TAPE_REC, 1, 1, A, A) && has_ev(OP1_TAPE_REC, 0, 1, A, A) && !toasts && !tm_rec_lanes,
+          "STEFAN, track 2 of a pair: both tracks' before events, no toast");
+    {   const int32_t c[3] = { 1, A, B };
+        tm_rec_lanes = 3;                                 /* (STEFAN's writer) */
+        kn_rec_clip_add(pool, c);
+        CHECK(clips_of(0, cl) == 1 && cl[0][0] == A && cl[0][1] == B && clips_of(1, cl) == 1 && cl[0][0] == A && cl[0][1] == B &&
+              has_ev(OP1_TAPE_REC, 0, 0, A, B) && has_ev(OP1_TAPE_REC, 1, 0, A, B) && one_step(), "both tracks get the take's clip"); }
+    reset(); stefan = 1; kn_pair_link = 1; host_track = 0;
+    kn_rec_start();
+    {   const int32_t c[3] = { 0, A, B };
+        tm_rec_lanes = 1;                                 /* R246 recorded (STEFAN not live): track 1 only */
+        kn_rec_clip_add(pool, c);
+        CHECK(clips_of(0, cl) == 1 && clips_of(1, cl) == 0 && !has_ev(OP1_TAPE_REC, 1, 0, A, B), "a take that wrote one track: its clip only"); }
+    reset(); stefan = 1; kn_pair_link = 0; host_track = 0;
+    kn_rec_start();
+    {   const int32_t c[3] = { 0, A, B };
+        tm_rec_lanes = 3;
+        kn_rec_clip_add(pool, c);
+        CHECK(ev_on(1) == 0 && clips_of(1, cl) == 0, "unlinked: one track"); }
+    stefan = 0;
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     free(file); free(shadow);

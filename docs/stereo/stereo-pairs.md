@@ -6,8 +6,9 @@ one stereo track. The odd track holds the left channel and the even track holds 
 change. A linked pair is two mono track files, so stock R246 and older hundekraft builds play it as two mono tracks.
 The storage choice is option a in `r246-record-storage.md`.
 
-Status: playback (stage A) and edits (stage B) are done. Stereo recording (stage C) is not. A take on a linked pair is
-mono and goes into the odd track. The section "Why recording stays mono" explains what is missing.
+Status: playback (stage A) and edits (stage B) are done. Stereo recording (stage C) works with STEFAN on: a take on a
+linked pair writes both tracks. With STEFAN off a take on a pair stays mono and goes into the odd track; the section
+"Why R246's own take stays mono" explains what is missing for that path.
 
 ## What a player does
 
@@ -84,15 +85,41 @@ together.
 
 ## Recording
 
-R246's take is mono. On a linked pair the take goes into the odd track, and the even track stays as it is. REC with
-the even track selected records the odd track. The take therefore plays on the left side only. Record a mono source
-unlinked, or drop it onto the pair afterwards: a mono drop on a pair writes both tracks.
+### With STEFAN on: stereo takes
 
-Live monitoring is unchanged. R246 adds the live instrument to tape L / R with the selected (odd) track's pan.
+Turn STEFAN on: clock mode, **T3** (the settings page), core page 1, turn **white** until the `STEFAN` row reads ON.
+STEFAN's tape screen then replaces the stock one. It stays on across power cycles until turned off there.
 
-### Why recording stays mono
+- A take on either track of a linked pair records both tracks: the odd track the left side, the even track the right
+  side, at the same positions and in the same tape cache nodes. Both get their clip row, and tape undo takes the take
+  back on both in one step.
+- The stereo source is the instrument with its slot FX (`stereo-instrument.md`): the left track records the bus plus the
+  FX's left difference, the right track the bus plus its right one. With no stereo FX in the slot both tracks get the
+  bus, so the take plays centred. The external input (mic, line, USB) is in the bus, so it lands centred too. In Ear
+  (input mode 1) the bus is R246's mono master: both tracks get it.
+- Each lane gets exactly what a mono STEFAN take of its side would write: the same level, fade-in, positions,
+  interpolation, slow-speed box filter, overdub saturation, skip of unloaded nodes and chunk queue. Nothing outside the
+  take's range is written.
+- While linked, the pair's tracks run as one track in STEFAN: the track that is not active follows the active one (or
+  the left one) in speed, direction, own loop, stop and head position. Mute stays per track (the pair's mute is the left
+  track's, as in playback).
+- The follower's copied settings are saved as its own, so after unlinking it keeps the pair's speed and loop.
+- CPU: the writer runs once per lane, so a pair take costs about twice a mono STEFAN take's writer (`tm_cyc` counts
+  both, with STEFAN's mix). Inferred, not measured.
 
-Stage C needs a record writer that puts L into the odd track and R into the even track at the same frames. The
+### With STEFAN off: a mono take and a toast
+
+R246's take is mono. On a linked pair it goes into the odd track, and the even track stays as it is. REC with the even
+track selected records the odd track. The toast `stereo takes need STEFAN on` says so at each such take. The take plays
+on the left side only. Record a mono source unlinked, or drop it onto the pair afterwards: a mono drop on a pair writes
+both tracks.
+
+Live monitoring is unchanged. R246 adds the live instrument to tape L / R with the selected (odd) track's pan, and a
+stereo slot FX adds its stereo part (`stereo-instrument.md`).
+
+### Why R246's own take stays mono
+
+Stereo takes without STEFAN need a record writer that puts L into the odd track and R into the even track at the same frames. The
 recorder is `tape_record_block` at L1 `0xFFA06334`, which is encrypted in the LDR (`r246-record-storage.md`, section
 1). STEFAN already replaces its two call sites (`0xFFA0217A`, `0xFFA02DCA`) at run time. Neither way to extend that
 route meets the tape-safety rule without the routine's plaintext:
@@ -107,7 +134,7 @@ route meets the tape-safety rule without the routine's plaintext:
   Only some of these addresses are known. A second call advances the hidden state again, so the right channel would
   get a different fade, could miss a block at punch-out, and could be offset if the routine keeps its own position.
 
-The stereo source is settled. The candidates:
+The candidates for the stereo source:
 
 | Source | Stereo | Feeds tape back into itself | Verdict |
 |---|---|---|---|
@@ -120,6 +147,9 @@ The stereo source is settled. The candidates:
 The FX2 "instrument" source already computes a stereo FX of the live instrument with no tape in it, and its "mono
 tape" output already writes the FX's mono sum into the bus R246 records. A "stereo tape" output would take that FX's
 L and R for the two tracks.
+
+STEFAN's stereo take uses the synth / drum slot FX's stereo instead (`stereo-instrument.md`): it has no tape in it either,
+and it is in place before the take. The master FX through FX2 is not a take source.
 
 ### What an L1 dump on the unit gives
 
@@ -166,8 +196,15 @@ something on track 3. Listen on headphones.
      *Expected:* drums left, chord right on 3 + 4. Undo.
    - Set a loop over the pair's clip, select 1 + 2, press tape + Shift + drop (bounce).
      *Expected:* the mix of all tracks plays centred on the pair, with no crackle. Undo restores both tracks.
-10. **Recording.** With 1 + 2 linked and T2 pressed (track 1 selected), record a few bars.
-    - *Expected:* the take lands on track 1 only and plays on the left. Track 2 is unchanged.
+10. **Recording, STEFAN off.** With 1 + 2 linked and T2 pressed (track 1 selected), record a few bars.
+    - *Expected:* toast `stereo takes need STEFAN on`. The take lands on track 1 only and plays on the left. Track 2
+      is unchanged.
+10a. **Recording, STEFAN on.** Turn STEFAN on (clock T3, core page 1, white). Put SISTER in the synth FX slot. Select
+    track 1 (then, for a second take, track 2) on STEFAN's screen and record a few bars on the linked pair 1 + 2.
+    - *Expected:* no toast. Clips appear on both lanes at the same place. Playback has SISTER's stereo tail, left on
+      track 1 and right on track 2, aligned (no flam). Hold tape and press left once: the take goes from both tracks.
+    - Turn the FX off and record again. *Expected:* a centred take (the same audio on both tracks).
+    - Set a speed of 0.5x on track 2 in STEFAN while linked. *Expected:* track 1 follows it; both play at half speed.
 11. **Per tape and power.** Switch to tape 2, then back to tape 1, then power-cycle.
     - *Expected:* tape 2 shows no link. Tape 1's link and bracket return each time.
 12. **Width on a linked track.** Turn on a tape strip WIDTH on track 1 (stereo-fx's WIDTH stop) while 1 + 2 are linked.
@@ -200,7 +237,7 @@ something on track 3. Listen on headphones.
 
 `tests/stereo/run.sh` builds and runs the host tests with the address and UB sanitizers. It first checks that no
 source writes R246's clipboard header words through a pointer: `op1_clipboard_write` is the one writer, and it
-forgets a pair lift. The three new tests:
+forgets a pair lift. The pair tests:
 
 - `pairs_mix_test.c`: the pair mix against the 3.3.2 C mix with gains built from the rule above (every link mask,
   random and edge gains, through `tp_resample` with a stereo insert), the even track's knobs ignored, the odd track's
@@ -210,6 +247,11 @@ forgets a pair lift. The three new tests:
   side), split, join (each one undo step), the loop splits, the clip cut, the 45 s limit at exactly 45 s and its key,
   a failed drop on the partner, the clipboard sides, and REC on a pair. Unlinked edits leave the other track byte for
   byte, and no edit writes outside its ranges.
+- `stefan_rec_test.c`: a model of R246's tape cache under STEFAN's writer. A pair take against two mono takes of its
+  sides (each speed from 0.5x to 3.7x, reverse, own loops, the tape's start, an unloaded chunk, either track active),
+  tracks 3 and 4 untouched, nothing outside the take's range, the dirty lanes and the extent; no side and Ear (the bus
+  on both); an unlinked take against 3.3.2's writer bit for bit (`ref_tm_record_332.h`); the pair following its active
+  track. `pairs_edit_test.c` adds the take's start and clip rows with STEFAN on and off.
 - `pairs_undo_test.c`: a model of the core's tape and clipboard API, with undo's edits asked for on its keys and run by
   its main-loop service. Bounce on a pair (below and past full scale), merge of a lift of all four, a pair lift merged
   and pasted onto either pair, one side of a pair, and a mono lift.

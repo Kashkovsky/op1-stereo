@@ -487,26 +487,38 @@ int kn_tape_join(int track, int32_t pos)
 
 /* record start: set_mode's CALL tape_record_extent_reset at 0x01A584D0 runs only when the tape goes into recording,
  * before it sets the run state the audio thread records on: REC before, track and position (start = stop) */
+extern volatile uint8_t tm_rec_lanes;                 /* tape/tm.c: the lanes a STEFAN take wrote (bit t) */
 void kn_rec_start(void)
 {
-    {                                                 /* a linked pair records into its odd (left) track: R246 has no
-                                                       * stereo take (docs/stereo/stereo-pairs.md), the even track stays
-                                                       * as it is. STEFAN's screen owns its own selection */
-        const int t = TAPE_TRACK & 3;
-        if ((t & 1) && kn_pair_partner(kn_pair_link, t) >= 0 && !op1_tape_stefan()) TAPE_TRACK = t - 1;
+    const int t = TAPE_TRACK & 3, p = kn_pair_partner(kn_pair_link, t), stefan = op1_tape_stefan();
+    tm_rec_lanes = 0;                                 /* before the run state the audio thread records on */
+    if (p >= 0 && !stefan) {                          /* R246's take is mono: a linked pair records into its left
+                                                       * track, the right one stays as it is (docs/stereo/stereo-pairs.md).
+                                                       * STEFAN records both (tape/tm.c tm_record) */
+        if (t & 1) TAPE_TRACK = t - 1;
+        op1_toast("stereo takes need STEFAN on");
     }
     int32_t pos = (int32_t)(TAPE_POS_Q6 >> 6);
     edit_event(OP1_TAPE_REC, TAPE_TRACK & 3, 1, pos, pos, -1, 0);
+    if (p >= 0 && stefan) edit_event(OP1_TAPE_REC, p, 1, pos, pos, -1, 0);   /* the pair's other track: one undo step */
     EXTENT_RESET();
 }
 
 /* record end: tape_controller_set_mode stops the recording, builds the clip from the recorded extent (minimum length
  * and the tape end applied: {channel, start, stop}), adds it and resets the extent at once, so the range comes from
  * the clip. REC after, once the clip row is in. A recording that wrote nothing gets no clip and no after event. */
+/* A STEFAN take on a linked pair wrote both tracks (tm_rec_lanes): the other track gets the same clip row. */
 int kn_rec_clip_add(void *pool, const int32_t *clip)
 {
     int r = CLIPS_ADD(pool, (void *)clip);
     edit_event(OP1_TAPE_REC, clip[0] & 3, 0, clip[1], clip[2], -1, 0);
+    const int p = kn_pair_partner(kn_pair_link, clip[0] & 3);
+    if (p >= 0 && (tm_rec_lanes >> p & 1)) {
+        int32_t c[3] = { p, clip[1], clip[2] };
+        static char fail[] = "linked take: no clip on track 1";
+        if (CLIPS_ADD(pool, c) < 0) { fail[sizeof fail - 2] = (char)('1' + p); op1_toast(fail); }
+        edit_event(OP1_TAPE_REC, p, 0, clip[1], clip[2], -1, 0);
+    }
     return r;
 }
 

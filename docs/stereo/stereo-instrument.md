@@ -14,6 +14,9 @@ mono in a slot (the owner's SISTER test).
 - With the tape's selected track in a linked pair (`stereo-pairs.md`), the monitor uses the pair's left track's gains,
   as the pair plays.
 - Nothing changes with a stock FX, a mono plugin FX, or no FX in the slot. The tape output is bit for bit the same.
+- A take on a linked pair with STEFAN on records the effect in stereo: the left track gets the bus plus the FX's left
+  difference, the right track the bus plus its right one (`stereo-pairs.md`, "With STEFAN on: stereo takes"). With
+  STEFAN off a take on a pair is mono on its left track, and a toast says `stereo takes need STEFAN on`.
 
 ## Which plugins run stereo in a slot
 
@@ -45,7 +48,8 @@ No new R246 patch site. R246's instrument bus `0xFF800BB4` stays mono, and its o
    `0x01B4EF6E`, the formula of `screens/fxroute.c` `fr_route_aux`. A linked pair uses its left track's gains
    (`kn_pair_gains`). Tape L / R then hold the FX's L and R at the track's gains, within 1 LSB.
 5. FX2 routing with the source "instrument" captures after that, so the master FX gets the stereo instrument.
-6. R246's record stage records the bus: the fold.
+6. R246's record stage records the bus: the fold. STEFAN's writer (`tape/tm.c` `tm_record`), on a linked pair, writes
+   bus + `dl` to the left track and bus + `dr` to the right track, each as a mono take of that side.
 
 **Stale guard.** `fr_snap` (the LFO tick, once a block right after the tape mix) starts each block with no differences.
 Only the FX render of that block sets them. A block without a render (the FX switched, turned off, or being initialised)
@@ -104,7 +108,9 @@ Use headphones. Prepare a short synth part (a pluck or a chord stab) and an empt
    - *Expected:* the slot FX goes mono (centred tail). Set PRE: stereo again.
 10. **FX2 instrument source.** Signal flow T2: source instrument, output stereo master, any master FX on.
     - *Expected:* the master FX processes the stereo instrument; the image stays.
-11. **Overload.** SISTER in the slot, a dense 6-voice part, heavy master FX, until it overruns.
+11. **Stereo take.** Link 1 + 2, STEFAN on, SISTER in the slot, record on the pair (see `stereo-pairs.md`, step 10a).
+    - *Expected:* playback has the same stereo image as the live monitor.
+12. **Overload.** SISTER in the slot, a dense 6-voice part, heavy master FX, until it overruns.
     - *Expected:* first `FX stereo off: CPU` and the tail goes centred. An FX is bypassed only if it goes on. Picking
       the FX again brings stereo back.
 
@@ -128,4 +134,4 @@ dl = L and bus + dr = R exactly, a full-scale opposite pair too), tape L / R aga
 stale guard over 1,000 blocks of random old buffers, the fade in and out, the fold table and the slot rule (no stereo
 entry, shed, POST), the real juni_chorus, warble and crush (their slot bus equals their mono render), 5,000 blocks of
 mono FX bit for bit, and the pair gains. `cpu_shed_test.c` adds the slot shed: mono first, blamed 64 blocks later,
-latched, and width, then slot stereo, then a plugin.
+latched, and width, then slot stereo, then a plugin. `stefan_rec_test.c` covers the stereo take (`stereo-pairs.md`, Tests).
