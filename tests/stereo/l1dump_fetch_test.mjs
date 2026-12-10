@@ -15,7 +15,7 @@ const page = readFileSync(fileURLToPath(new URL('../../tools/stereo/l1dump_fetch
 const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
 const el = () => ({ onclick: null, value: 0, textContent: '', innerHTML: '', appendChild() {} });
 const ctx = { document: { getElementById: el, createElement: el, body: el() }, navigator: {}, setTimeout, clearTimeout,
-              Uint8Array, Array, Error, Promise, URL, Blob };
+              Date, Uint8Array, Array, Error, Promise, URL, Blob };
 vm.createContext(ctx);
 vm.runInContext(script, ctx);
 
@@ -51,14 +51,16 @@ function device({ drop = new Set(), late = new Set(), status = 0 } = {}) {   // 
   return { input, output, seen };
 }
 
-function maker(replies) {                       // an OP-1 that answers L1MAKE from `replies`, in order, the last one on
-  const input = { onmidimessage: null }, actions = [];   // repeat; an empty list never answers
-  let at = 0;
+function maker(replies, lost = new Set()) {     // an OP-1 that answers L1MAKE from `replies`, in order, the last one on
+  const input = { onmidimessage: null }, actions = [];   // repeat; an empty list never answers. `lost`: reply indexes
+  let at = 0;                                            // the OP-1 sends and the host never sees
   const output = {
     send(m) {
       actions.push(ctx.unpack7(Array.from(m.slice(8, m.length - 1)))[0]);
       if (!replies.length) return;
-      const r = Uint8Array.from(replies[at < replies.length ? at++ : replies.length - 1]);
+      const i = at < replies.length ? at++ : replies.length - 1;
+      if (lost.has(i)) return;
+      const r = Uint8Array.from(replies[i]);
       r[6] = m[6]; r[7] = m[7];                                              // the request's seq
       setTimeout(() => input.onmidimessage && input.onmidimessage({ data: r }), 0);
     },
@@ -79,8 +81,22 @@ check(dev.actions.join() === makeRecs.map(r => r.action).join(),
       `one start then ${dev.actions.length - 1} status polls, as the device answered`);
 check(polled === makeRecs.length - 1, `progress per poll: ${polled}`);
 
+// a start whose reply was lost: the retry is told a dump is already running, which is this one. Poll it, don't fail.
+const late = maker([makeReply(0, 1, 0), makeReply(2, 1, 5), makeReply(0, 2, 0, 65584)], new Set([0]));
+const after = await ctx.makeDump(late.input, late.output, () => {}, 30, 0);
+check(after === 65584, `a lost start reply still ends in a dump: ${after}`);
+check(late.actions.join() === '1,1,0', `start, start again, then poll: ${late.actions.join()}`);
+
 const refused = await ctx.makeDump(...Object.values(maker([makeReply(2, 2, 1)])).slice(0, 2), () => {}, 30, 0).catch(e => e);
 check(/stop the tape first/.test(refused.message), `refused: ${refused.message}`);
+let bar = -1;                                            // FAILED is reported before progress resets the bar
+const failedBar = await ctx.makeDump(...Object.values(maker([makeReply(0, 1, 0), makeReply(0, 1, 0, 2096),
+                                                             makeReply(0, 3, 4)])).slice(0, 2),
+                                     n => { bar = n; }, 30, 0).catch(e => e);
+check(/file write/.test(failedBar.message) && bar === 2096, `the bar keeps the last count: ${bar}`);
+const stuck = await ctx.makeDump(...Object.values(maker([makeReply(0, 1, 0), makeReply(0, 1, 0, 2096)])).slice(0, 2),
+                                 () => {}, 30, 0, 20).catch(e => e);
+check(/did not finish the dump within 20 ms \(2096 of 65584 bytes\)/.test(stuck.message), `stuck: ${stuck.message}`);
 const failed = await ctx.makeDump(...Object.values(maker([makeReply(0, 1, 0), makeReply(0, 3, 4)])).slice(0, 2),
                                   () => {}, 30, 0).catch(e => e);
 check(/file write on the OP-1 failed/.test(failed.message), `failed while it ran: ${failed.message}`);

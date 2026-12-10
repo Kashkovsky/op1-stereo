@@ -31,6 +31,7 @@ var STATUS = { 1: 'this firmware has no L1 dump command: flash the l1-dump build
                5: 'offset past the end', 7: 'no dump on the OP-1 (or one is being written): make one first' };
 var POLL = 0, START = 1;                                /* L1MAKE action (devupd/du.h) */
 var BUSY = 1, SAVED = 2, FAILED = 3;                    /* L1MAKE state */
+var RUNNING = 5;                                        /* L1MAKE why: a dump is already being written */
 var WHY = { 1: 'stop the tape first (it plays, records or winds, or the album records)',
             2: 'leave disk mode first', 3: 'the OP-1 has less than 8 MiB of flash free',
             4: 'a file write on the OP-1 failed', 5: 'the OP-1 is already making a dump' };
@@ -90,20 +91,29 @@ async function tell(input, output, action, ms) {        /* one L1MAKE command, f
   return r;
 }
 function refusal(r) { return WHY[r.pl[2]] || STATUS[r.status] || 'OP-1 status ' + r.status; }
-async function makeDump(input, output, progress, ms, every) {   /* ask for a dump, wait until the OP-1 saved it */
+async function makeDump(input, output, progress, ms, every, deadline) {   /* ask for a dump, wait until it is saved */
   var r = await tell(input, output, START, ms);          /* it only sets a flag, so the reply is immediate */
   if (!r) throw new Error('no answer from the OP-1: is it connected by USB and out of disk mode?');
-  if (r.status) throw new Error('the OP-1 will not make a dump: ' + refusal(r));
+  /* "already running" is not a refusal to us: the dump is in flight. A retry whose first reply came late gets it, and
+     so does a dump already under way. Poll that one instead of giving up. */
+  if (r.status && r.pl[2] !== RUNNING) throw new Error('the OP-1 will not make a dump: ' + refusal(r));
+  var wait = every === undefined ? 100 : every, limit = deadline === undefined ? 10000 : deadline;
+  var until = Date.now() + limit, done = 0, total = 0;
   for (;;) {                                            /* STATUS, until the main loop is through the 2 KiB steps */
     r = await tell(input, output, POLL, ms);
     if (!r) throw new Error('the OP-1 stopped answering while it made the dump');
     if (r.status) throw new Error('the OP-1 will not say how the dump goes: ' + refusal(r));
-    var state = r.pl[1], total = le32(r.pl, 7);
-    progress(le32(r.pl, 3), total);
+    var state = r.pl[1];
+    if (state === FAILED) throw new Error('the dump failed on the OP-1: ' + refusal(r));   /* say so before the bar
+                                                           resets: a dump that failed reports no bytes written */
+    if (state !== BUSY && state !== SAVED) throw new Error('the OP-1 did not start the dump');
+    done = le32(r.pl, 3); total = le32(r.pl, 7);
+    progress(done, total);
     if (state === SAVED) return total;
-    if (state === FAILED) throw new Error('the dump failed on the OP-1: ' + refusal(r));
-    if (state !== BUSY) throw new Error('the OP-1 did not start the dump');
-    await sleep(every === undefined ? 100 : every);
+    if (Date.now() > until)
+      throw new Error('the OP-1 did not finish the dump within ' + limit + ' ms (' + done + ' of ' + total +
+                      ' bytes): make it again');
+    await sleep(wait);
   }
 }
 async function fetchDump(input, output, progress, ms) {   /* the whole file, as the OP-1 has it */
