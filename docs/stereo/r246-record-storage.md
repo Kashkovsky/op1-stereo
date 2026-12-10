@@ -6,8 +6,9 @@ Date 2026-12-09. Playback and the mixer are in `docs/stereo/r246-playback-mixer.
 Labels on each claim:
 
 - **[verified]** means the disassembly at the address in `op1-patterns/build/r246/code.dis` shows it.
-- **[hundekraft]** means hundekraft's source states it and this run did not re-check it. Most of these are in
-  R246's encrypted L1 code (`0xFFA0xxxx`), which `code.dis` does not contain.
+- **[l1]** means the disassembly of an L1 dump taken from a running unit shows it (`l1-dump.md`). Those addresses
+  (`0xFFA0xxxx`) are not in `code.dis`, because the LDR carries them encrypted.
+- **[hundekraft]** means hundekraft's source states it and this run did not re-check it.
 - **[inferred]** means a conclusion from the evidence around it.
 
 The scripts behind the counts are in this run's scratch directory and are not committed. `dis.py` gives
@@ -19,9 +20,15 @@ nothing.
 ## Summary
 
 - R246 records one mono signal into one track per take. The source is the instrument bus `0xFF800BB4` after the
-  instrument's mono FX, plus the selected input. No stereo signal reaches the record path.
-- The per-sample record write and the 4-track playback gather run in encrypted L1 code. Any stereo record path must
-  replace `tape_record_block` at its two CALL sites, as hundekraft's STEFAN already does on the unit.
+  instrument's mono FX, plus the selected input folded to one channel.
+- The per-sample record write and the 4-track playback gather run in L1 code, which the LDR carries encrypted. An L1
+  dump from a running unit (`l1-dump.md`) gives the plaintext, and the sections below are read from it. The record
+  routine's only per-track input is the selected track `W[0xFF802964]`, so it can be run once per lane of a stereo
+  pair if the seven words and 36 bytes it keeps between calls are put back in between (the table in section 1).
+  That is what `kennel/kn_rec.c` does.
+- The external input is stereo all the way to R246's own fold, which is a saturating sum of the codec's two
+  channels. The bus therefore carries the input's mid, and a stereo take can recover each side by adding plus or
+  minus half the difference.
 - The tape cache is 24 nodes. Each node holds one chunk of all four tracks, 4 lanes of 64 KiB, so 6 MiB of heap 0.
   No free region of another 6 MiB exists, so a stereo layout must keep 64 KiB lanes.
 - File offsets come from the FAT at mount time. The mono frame size lives in 29 shift and byte sites in six cache and
@@ -44,23 +51,124 @@ nothing.
 - **[hundekraft]** The selected input (mic, line, radio, USB) is mono in `input_mono_buf` `0xFF800CB4`. It is added
   to what the tape records after the output stage, gated by the has-input local read at `0xFFA0211A`
   (`docs/feature-hooks.md`, `kennel/kn_input.c`).
+- **[l1]** That local, `[SP + 0x34]` of `core_block_process`, is not a flag: it is the pointer to this block's
+  stereo input frames, or 0 when there is no input. It is written at `0xFFA01A04` (0), `0xFFA01AA4` and
+  `0xFFA030CA`. Both record call sites read it, the second one four instructions before the record call.
 - **[hundekraft]** The master FX, master EQ, and the metronome are not recorded. `fxroute.c` calls the stereo master
   output "not recorded: stock".
-- **[inferred]** L and R are never summed to mono for a take, because the record source is mono before any stereo
-  signal exists. Stereo exists only in tape out L and R and the master output. The line input arrives as stereo RX
-  frames (`opus/opus_input.c`) and reaches `0xFF800CB4` as one channel, so the fold happens in L1 input code.
+- **[inferred]** The instrument's L and R are never summed to mono for a take, because the record source is mono
+  before any stereo signal exists. Stereo exists only in tape out L and R and the master output.
+
+### The external input is stereo until R246 folds it
+
+All **[l1]** except where labelled.
+
+- The codec's receive buffers are two 512-byte halves in L1 data A, `0xFF800370` and `0xFF800570`, written by DMA2
+  and handed to the audio callback as its second argument. The layout is 64 frames of two int32 words, left at
+  `+0` and right at `+4`, with the sample in the top bits. USB audio in has the same layout in its own buffer
+  `0x01AB2E2C`.
+- The input source `[0xFF8010B4]` (0 mic, 1 line, 2 radio, 3 USB) picks the buffer: source 3 swaps in the USB one.
+  There are two fold loops and both are a plain saturating **sum**, never an average: `0xFFA030E4` for line, radio
+  and USB, and `0xFFA01A86` for the mic with the 10 dB preamp step, which first scales each channel by about 3.18
+  (`+10 dB`) and then sums. The result is the top 16 bits of the sum, stored to `0xFF800CB4`.
+- The mono buffer reaches the recorded bus at two places, both before the record calls. For line, radio and USB
+  (and for the mic while `B[0x018B621D]` is set) the monitor add at `0xFFA020E0` adds **half** of it,
+  `bus[i] += input_mono[i] >> 1`, so the bus carries the input's mid, `(L + R) / 2`. For the mic with
+  `B[0x018B621D]` clear, the add at `0xFFA02140` runs after the output stage and adds it **whole**. Both are gated
+  on the input pointer being non-zero and the input mode `[0xFF8010B0]` being 0.
+- The output stage does not write the bus, so whatever was added is still there when the record routine reads it.
+- There is no high-pass, limiter or filter in R246's input path. `0x01967614` is a meter only. The only gain is the
+  mic's, applied per channel before the sum, so splitting the two channels apart cannot double any processing.
+- **[inferred]** The mic is one codec channel. In an idle dump with the mic selected, channel 1 sits near DC with
+  about a tenth of channel 0's excursion. That is consistent but not proof, and the design does not rely on it: the
+  mic is never split (`stereo-pairs.md`).
+- The input's own stereo is therefore available at the record call, in the frames the input pointer names, and
+  nothing in the audio path overwrites them during the block. `0xFF800CB4` is already folded, and tape out L and R
+  (`0xFF800D34`, `0xFF800DB4`) are post-pan and contain tape playback, so neither is a take source.
 - **[hundekraft]** The record meter is `W[0xFF801084]`, the block peak of `|bus x tape level W[0x01B4EF6E]|`, added
   to the selected track's meter `W[0xFF802990 + 2t]` (`fxroute.c`).
 
 ### The per-block write
 
-- **[hundekraft]** `tape_record_block` is L1 `0xFFA06334`. Two sites call it with `R0 = [SP + 0x68]`, the bus:
-  `0xFFA0217A` and `0xFFA02DCA`. `tape/tm_on.c` checks the original bytes at those sites before it pokes them
-  (`00 E3 DD 20`, `00 E3 B5 1A`). **[verified]** by decoding: both are `CALL 0xFFA06334`.
-- **[hundekraft]** The record node `0x018C17EC` is the cache node of the chunk under the head. The routine adds the
-  bus times the level into lane `t` of that node: `data + t * 0x10000 + (pos & 0x7FFF) * 2`, saturated to 16 bits.
-  It sets the node's flush request (`+2 = 1`) and its lane bit (`W[+4] |= 1 << t`). It skips nodes that are not
-  loaded (`0xFFA0657E`). `tape/tm.c` `tm_record` reimplements these rules and writes R246's nodes the same way.
+`tape_record_block` is L1 `0xFFA06334..0xFFA067A6`; the next routine starts at `0xFFA067A8`. **[l1]** Its one
+argument is a pointer to 64 int16 bus samples. Two sites call it, both in `core_block_process` `0xFFA017EC`, each
+loading the argument from the same local that holds `0xFF800BB4`: `0xFFA0217A` on the render tail and `0xFFA02DCA`
+on the no-render early-out (which fills the bus with a constant instead of rendering). Both sites decode to
+`CALL 0xFFA06334`, which confirms the address `tape/tm_on.c` pokes. The bus is loaded from `[SP + 0x38]`, not
+`[SP + 0x68]` as this page said before: `[SP + 0x68]` belongs to the gather head in `tape_play_mix`, STEFAN's other
+poke. Both sites sit between `CALL 0xFFA00E50` (the output stage) and a cycle-counter pair that only keeps
+statistics, with no budget test and no panic.
+
+The routine has five stages. All of this is **[l1]**.
+
+1. **Direction.** The signed rate `[0xFF802968]`, negated when both `B[0xFF802988]` and `B[0xFF802989]` are set, is
+   the direction. `[0x018C17E0]` latches `+0x800` forward or `-0x800` in reverse; when it changes, the written
+   position `[0xFF80298C]` is reset to the head minus the new latch.
+2. **The range.** The head `[0xFF802974]` is a sample position with 6 fractional bits. The block writes the samples
+   from `[0xFF80298C] >> 6` to `(head - latch) >> 6`; the count is their difference, negative in reverse. A count of
+   zero returns at once. The take-started byte `B[0x018C17D8]` and the run state `[0xFF802960]` pick one of four
+   entries: continue, a take's first block (reset the extent with `0x01A54C1C`, seed it with `0x01A54BB4`, gain
+   target `W[0xFF8029E0] = 0x7FFF`, record node `[0x018C17EC] = 0`, started = 1), the stop block (gain target 0,
+   started = 0, then write one more block as a fade-out), or idle (return).
+3. **Gain ramp.** At entry the routine copies `W[0xFF8029E0]` into `W[0xFF8029E2]`, so the pair holds the previous
+   and the current gain target. `W[0xFF8029DC]` and `W[0xFF8029DE]` are the same kind of pair for the tape level
+   (the transport copies current to previous each tick at `0xFFA06886`). The block's gain goes linearly from
+   `W[0xFF8029DC] * W[0xFF8029E2]` to `W[0xFF8029DE] * W[0xFF8029E0]` over the 64 samples, which is what makes a
+   take fade in on its first block and out on its stop block. The scaled samples go to a 64-sample buffer at
+   `0xFF802A18`. Before writing them, the routine copies the last 18 samples of that buffer (36 bytes from
+   `0xFF802A74`) down to `0xFF8029F4`, so the buffer is the tail of an 82-sample window.
+4. **Resample.** `0xFFA06248(count, step)` is a 16-tap, 64-phase polyphase FIR. Its window base is `0xFF8029E4` plus
+   `(phase >> 6) * 2`, its coefficients are at `0xFF802154` with a row stride of `0x80` (16 rows of 64 phases,
+   `coef[tap][63 - frac]`), and it scales by the tape level `W[0x01B4EF6E]`. The phase accumulator is
+   `[0x018C17DC]`; the caller first subtracts `0x1000` from it (the window shifted by 64 samples) and asks
+   `__divsi3` `0x01AA47AC` for `(0x1280 - phase) / count`, so the phase always ends near `0x1280` and the step is
+   `0x1000 / count` in 1/64-sample units. `count` samples go to a 600-int16 scratch buffer at `0x01B5F8F4`.
+   `0x01A55260` and `0x01A5529C` register both buffers with their sizes (82 and 600 int16), which **[verified]**
+   fixes the window at `0xFF8029F4..0xFF802A97` and the output at `0x01B5F8F4..0x01B5FDA3`. In steady state the
+   phase index runs about 10 to 74, so the 16 taps span exactly `0xFF8029F8..0xFF802A96`: the window has no
+   headroom. The resampler asserts `0 <= count <= 600` (`tape_c.cpp:428` and `:429` through the assert handler
+   `0x01919AA8`, which freezes the unit on the crash screen), so a wrong write position is a hard freeze, not a
+   glitch.
+5. **The lane write.** For each resampled sample the routine walks the tape position forward (also in reverse: the
+   audio is consumed back to front, the positions always rise), wraps it at the loop points `0x01B4EF34` and
+   `0x01B4EF38` while `B[0x018C17F4]` is set, keeps the chunk's node in `[0x018C17EC]` (`0x01A54D5C` looks one up
+   when it is 0), and adds the sample into lane `W[0xFF802964]` of that node with a saturating 16-bit add at
+   `data + (t << 16) + (pos - node[+0xC]) * 2`. It sets the node's flush request (`+2 = 1`) both at entry and when
+   the position leaves the chunk, and its lane bit (`W[+4] |= 1 << t`). A node that is not loaded is skipped and its
+   part of the block dropped. `0x01A54BB4` widens the take's extent. The epilogue calls `0x01A53F7C(min, max,
+   1 << t)`, which only sets seam-rebuild masks (`W[0x018C17F0]`, `W[0x018C17F2]`) and writes no audio, and leaves
+   `[0xFF80298C]` at the end of the range.
+
+**[l1]** The selected track `W[0xFF802964]` is the routine's only per-track input. Nothing else in it depends on
+which track is recorded. `tape/tm.c` `tm_record` reimplements these rules for STEFAN and writes R246's nodes the
+same way.
+
+### State the routine keeps between calls
+
+All **[l1]**, and the reason a second call per block is possible at all. Nothing else that the routine or its
+callees write is read on a later call.
+
+| Address | Width | What it holds | Needs putting back before a second call |
+|---|---|---|---|
+| `[0xFF80298C]` | 32 | the position already written, 1/64-sample units | **yes.** The epilogue leaves it at the end of the range, so a second call computes a count of 0 and writes nothing |
+| `B[0x018C17D8]` | 8 | take started | **yes.** It picks the entry, so the take's first and last block would differ between the lanes |
+| `W[0xFF8029E0]`, `W[0xFF8029E2]` | 16 each | the gain ramp's end and start | **yes**, for the same two blocks: the second lane would start at full gain (a click) or lose its fade-out |
+| `[0x018C17DC]` | 32 | the resampler phase | **yes.** It ends within `count - 1` of `0x1280`, so without it the two lanes drift up to a sample apart, differently each block |
+| `[0x018C17E0]` | 32 | the direction latch | **yes**, so a direction change resets the written position for both lanes |
+| `[0x018C17EC]` | 32 | the record node | **yes.** A second call that starts in the chunk before the cached node marks that node dirty and asks for its flush before correcting itself: a 64 KiB write-back of audio that did not change |
+| `0xFF802A74..0xFF802A97` | 36 | the 18 samples the next block's filter window starts from | **yes, per lane.** The first call leaves its own channel there, so the second lane's window would start with the first lane's audio: crosstalk in the first samples of every block |
+| `0xFF8029E4`, `0xFF8029E8` | 32 each | the take's extent, through `0x01A54BB4` | no: it only widens a min and a max, so the same range twice is the same result |
+| `W[0x018C17F0]`, `W[0x018C17F2]` | 16 each | seam rebuild masks, through `0x01A53F7C` | no: setting a bit twice is the same state |
+| node `+2`, `W[node + 4]` | 8, 16 | flush request, dirty lane mask | no: the two lanes set different bits of the same word |
+| `0x01B5F8F4` | 600 int16 | the resampler's output | no: write-only scratch, rewritten up to `count` each call |
+| the caller's `[SP + 0]..[SP + 0xB]` | 12 | the routine's own three locals live in its caller's argument area | no, but any caller must reserve those 12 bytes, as `core_block_process` does |
+
+- **[l1]** The lane audio itself is an overdub, `sat16(old + new)`. Two calls with the same selected track would
+  record the take twice into one lane. `W[0xFF802964]` is the one thing that must change between them.
+- **[l1]** `0x01AA47AC` is `__divsi3`: a leaf, no memory access, re-entrant.
+- **[l1]** `0xFF802A98` belongs to other code, so the window must never be treated as 83 samples.
+- **[l1]** Outside the routine, `[0x018C17E0]` and `[0xFF80298C]` are also written by the transport's locate handler
+  (`0xFFA06854`, `0xFFA06870`), which is not in an audio block that records.
 - **[verified]** No SDRAM code calls the following functions, and no table holds their addresses (`dataref.py`).
   **[inferred]** L1 calls them.
   - `0x01A54BB4` widens the take's extent.
@@ -224,9 +332,10 @@ This section is **[inferred]** from sections 1 to 3, except where a line has its
 
 ### Work shared by every option
 
-- **[inferred]** The record write must leave L1. STEFAN shows the mechanism on the unit. `tape/tm_on.c` checks R246's
-  bytes at `0xFFA0217A` and `0xFFA02DCA`, then pokes CALLs into an L1 trampoline through DTEST. `tm_rec_entry` then
-  writes R246's nodes from C. A stereo writer is `tm_record` with two lane stores instead of one.
+- **[inferred]** The record call must be hooked. `kennel/kn_rec.c` checks R246's bytes at `0xFFA0217A` and
+  `0xFFA02DCA`, then pokes CALLs to an L1 trampoline through DTEST, as STEFAN's `tape/tm_on.c` used to do for those
+  two sites. From C, a stereo writer is either R246's own routine run once per lane (the stock take) or
+  `tm_record` with two lane stores instead of one (STEFAN's take).
 - **[inferred]** A stereo source exists in kennel. `fxroute.c` already rebuilds the instrument's L and R after
   `Core_mix_master` (`fr_snap`, `fr_capture`) and runs a stereo FX on it. The record writer would take that output
   instead of the mono bus.
