@@ -152,10 +152,11 @@ callees write is read on a later call.
 |---|---|---|---|
 | `[0xFF80298C]` | 32 | the position already written, 1/64-sample units | **yes.** The epilogue leaves it at the end of the range, so a second call computes a count of 0 and writes nothing |
 | `B[0x018C17D8]` | 8 | take started | **yes.** It picks the entry, so the take's first and last block would differ between the lanes |
-| `W[0xFF8029E0]`, `W[0xFF8029E2]` | 16 each | the gain ramp's end and start | **yes**, for the same two blocks: the second lane would start at full gain (a click) or lose its fade-out |
+| `W[0xFF8029E0]` | 16 | the gain ramp's end | **yes**, for the same two blocks: the second lane would start at full gain (a click) or lose its fade-out |
+| `W[0xFF8029E2]` | 16 | the gain ramp's start | no: `0xFFA06380`..`0xFFA0638C` writes it from `W[0xFF8029E0]` at the entry, before the routine looks at anything else, so putting the end back puts the start back |
 | `[0x018C17DC]` | 32 | the resampler phase | **yes.** It ends within `count - 1` of `0x1280`, so without it the two lanes drift up to a sample apart, differently each block |
 | `[0x018C17E0]` | 32 | the direction latch | **yes**, so a direction change resets the written position for both lanes |
-| `[0x018C17EC]` | 32 | the record node | **yes.** A second call that starts in the chunk before the cached node marks that node dirty and asks for its flush before correcting itself: a 64 KiB write-back of audio that did not change |
+| `[0x018C17EC]` | 32 | the record node | **for cost, not for correctness.** The per-sample loop checks the offset against the chunk and looks a node up again when it is out of range, so a stale node costs a 24-node walk in the audio ISR and a needless flush request (a 64 KiB write-back of audio that did not change), and writes nothing wrong |
 | `0xFF802A74..0xFF802A97` | 36 | the 18 samples the next block's filter window starts from | **yes, per lane.** The first call leaves its own channel there, so the second lane's window would start with the first lane's audio: crosstalk in the first samples of every block |
 | `0xFF8029E4`, `0xFF8029E8` | 32 each | the take's extent, through `0x01A54BB4` | no: it only widens a min and a max, so the same range twice is the same result |
 | `W[0x018C17F0]`, `W[0x018C17F2]` | 16 each | seam rebuild masks, through `0x01A53F7C` | no: setting a bit twice is the same state |
