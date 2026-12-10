@@ -410,6 +410,18 @@ static void test_sysex_stats(const char *out)
     for (int i = 0; i < stats_n; i++) if (m.w[i] != stats_words[i]) same = 0;
     CHECK(same, "every word comes back whole (word 3 %#x)", m.w[3]);
     CHECK(opens_for_write == opens && write_calls == writes, "the stats command writes no flash");
+
+    /* the largest group the command allows: DU_STATS_MAX words. du_stats_raw checks every reply against
+     * DU_USB_MAX_MSG, the length the OP-1's USB-MIDI input stops above, so this is where that bound is proved
+     * (du.h asserts the same two bounds at compile time). */
+    stats_n = DU_STATS_MAX;
+    for (int i = 0; i < stats_n; i++) stats_words[i] = 0xA0B0C000u + (uint32_t)i * 0x01010101u;
+    m = du_stats(&s, DU_STATS_REC);
+    CHECK(m.status == DU_OK && m.n == DU_STATS_MAX, "a full group: ok, %d words", m.n);
+    same = 1;
+    for (int i = 0; i < stats_n; i++) if (m.w[i] != stats_words[i]) same = 0;
+    CHECK(same, "a full group: every word comes back whole (last %#x)", m.w[DU_STATS_MAX - 1]);
+    stats_n = 12;
 }
 
 int main(int argc, char **argv)

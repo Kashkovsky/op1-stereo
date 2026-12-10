@@ -378,11 +378,11 @@ int du_handle(du_session *s, const uint8_t *msg, int n, uint8_t *rep)
         if (!s->fs->stats_read) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
         if (pn != 1) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
         uint32_t w[DU_STATS_MAX];
-        const int n = s->fs->stats_read(s->fs->ctx, pl[0], w, DU_STATS_MAX);
-        if (n < 0 || n > DU_STATS_MAX) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
+        const int nw = s->fs->stats_read(s->fs->ctx, pl[0], w, DU_STATS_MAX);   /* (not n: that is the message's length) */
+        if (nw < 0 || nw > DU_STATS_MAX) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);
         uint8_t b[4 * DU_STATS_MAX];
-        for (int i = 0; i < n; i++) wr32(b + 4 * i, w[i]);
-        return reply_wide(rep, cmd, seq, DU_OK, (uint32_t)n, b, 4 * n);
+        for (int i = 0; i < nw; i++) wr32(b + 4 * i, w[i]);
+        return reply_wide(rep, cmd, seq, DU_OK, (uint32_t)nw, b, 4 * nw);
     }
     case DU_OFF_GET: {                                            /* u8 at_boot, u16 offset -> u32 total, bytes */
         if (!s->fs->off_get) return reply(rep, cmd, seq, DU_E_FORMAT, 0, 0);

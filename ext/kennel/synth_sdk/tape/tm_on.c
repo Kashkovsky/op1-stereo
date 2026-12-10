@@ -29,6 +29,7 @@
 #include "../kn_mem.h"
 #include "../kennel/kn_l1rt.h"
 #include "../kennel/kn_rec.h"
+#include "../op1_feature_tape.h"                       /* op1_tape_transport: the switch's guard */
 #include "tm.h"
 
 #define TM_L1_ADDR   0xFFA01D60u                     /* R246's game-mode branch of core_block_process .. */
@@ -42,8 +43,10 @@ volatile uint8_t kn_stefan_req;
 volatile int32_t kn_stefan_res;
 uint32_t kn_stefan_expect = TM_L1_FNV;               /* (the host test sets its own) */
 
+#ifndef OP1_HOST
 extern const uint8_t tm_l1_start[], tm_l1_end[], tm_l1_tpskip[], tm_hloop[];   /* tape/tm_l1.S */
-#define L1_OF(sym) (TM_L1_ADDR + (uint32_t)((const uint8_t *)(sym) - tm_l1_start))
+#endif
+#define L1_OF(off) (TM_L1_ADDR + (off))                 /* an offset in the block -> where it runs */
 
 /* the CALL site: R246's instruction there (the gather loop's head reload, R0 = [SP + 0x68]) */
 static const struct { uint32_t addr; uint8_t orig[4]; } site[1] = {
@@ -56,7 +59,14 @@ extern void *(*tm_host_malloc)(uint32_t);
 extern void (*tm_host_free)(void *);
 extern uint32_t tm_host_heap_free;
 extern void tm_host_delay(void);                     /* stands in for a sleep: the test runs a block or the service */
-extern uint32_t tm_host_run, tm_host_album;          /* the transport the switch's guard reads */
+extern uint32_t tm_host_album;                       /* the album state the switch's guard reads */
+/* tape/tm_l1.S's block, which the host build has no assembler for: the test gives it as bytes and offsets */
+extern const uint8_t *tm_host_l1;
+extern uint32_t tm_host_l1_len, tm_host_l1_tpskip, tm_host_l1_hloop;
+#define L1_SRC       tm_host_l1
+#define L1_LEN       tm_host_l1_len
+#define L1_TPSKIP    tm_host_l1_tpskip
+#define L1_HLOOP     tm_host_l1_hloop
 #define MALLOC(n)    tm_host_malloc(n)
 #define FREE(p)      tm_host_free(p)
 #define HEAP_FREE()  tm_host_heap_free
@@ -64,7 +74,6 @@ extern uint32_t tm_host_run, tm_host_album;          /* the transport the switch
 #define DELAY()      tm_host_delay()
 #define CLI(m)       ((void)(m))
 #define STI(m)       ((void)(m))
-#define TAPE_RUN     tm_host_run                     /* the test drives the transport */
 #define ALBUM_STATE  tm_host_album
 #else
 uint32_t kn_heap0_free(void);                        /* kennel/kn_boot.c */
@@ -75,8 +84,11 @@ uint32_t kn_heap0_free(void);                        /* kennel/kn_boot.c */
 #define DELAY()      ((void (*)(int))0x0193E5C0)(2)  /* 2 ms (VDK_Sleep) */
 #define CLI(m)       __asm__ volatile ("cli %0;" : "=d"(m) : : "memory")
 #define STI(m)       __asm__ volatile ("sti %0;" : : "d"(m) : "memory")
-#define TAPE_RUN     (*(volatile uint32_t *)0xFF802960)   /* 1 while the tape records */
 #define ALBUM_STATE  (*(volatile int32_t  *)0xFF9002B4)   /* 6 / 7 while the album records (kennel/kn_tapes.c) */
+#define L1_SRC       tm_l1_start
+#define L1_LEN       ((uint32_t)(tm_l1_end - tm_l1_start))
+#define L1_TPSKIP    ((uint32_t)(tm_l1_tpskip - tm_l1_start))
+#define L1_HLOOP     ((uint32_t)(tm_hloop - tm_l1_start))
 #endif
 
 static uint8_t rs_orig[TM_L1_ROOM];                  /* R246's range while the block is in */
@@ -109,7 +121,7 @@ static int poke(int i, int on)                       /* 1: written and read back
 {
     uint8_t b[4];
     if (on) {
-        const kn_l1rt_poke_t p = { site[i].addr, L1_OF(tm_l1_tpskip), 4, KN_L1RT_PCCALL, { 0 } };
+        const kn_l1rt_poke_t p = { site[i].addr, L1_OF(L1_TPSKIP), 4, KN_L1RT_PCCALL, { 0 } };
         if (!kn_l1rt_encode(&p, b)) return 0;
     } else for (int k = 0; k < 4; k++) b[k] = site[i].orig[k];
     return kn_l1rt_write(site[i].addr, b, 4);
@@ -124,7 +136,7 @@ static void put_back(int npokes, int block)          /* undo an install: pokes f
 
 static int stefan_on(void)
 {
-    const uint32_t len = (uint32_t)(tm_l1_end - tm_l1_start);
+    const uint32_t len = L1_LEN;
     if (len > TM_L1_ROOM) return KN_STEFAN_EL1;      /* (make_firmware.py checks it too) */
     kn_l1rt_read(TM_L1_ADDR, rs_orig, TM_L1_ROOM);
     kn_stefan[4] = fnv(rs_orig, TM_L1_ROOM);
@@ -137,9 +149,9 @@ static int stefan_on(void)
     int n = 0;
     void *m = take_heap(&n);
     if (!m) return KN_STEFAN_ENOMEM;
-    if (!kn_l1rt_write(TM_L1_ADDR, tm_l1_start, len)) { put_back(0, 1); FREE(m); return KN_STEFAN_EWRITE; }
+    if (!kn_l1rt_write(TM_L1_ADDR, L1_SRC, len)) { put_back(0, 1); FREE(m); return KN_STEFAN_EWRITE; }
 #ifndef OP1_HOST
-    tm_hloop_l1 = (tm_hloop_fn)L1_OF(tm_hloop);
+    tm_hloop_l1 = (tm_hloop_fn)L1_OF(L1_HLOOP);
 #endif
     tm_attach((int16_t *)m, n);
     for (int i = 0; i < NSITE; i++)
@@ -172,11 +184,14 @@ static void stefan_off(void)
 /* A toggle hands the record call over between STEFAN's writer and kennel/kn_rec.c's, and changes which owners want
  * the hook in L1 at all. A take latches its lanes at its first block, so a toggle inside one would leave the rest
  * of that take with the other writer - at best one track of a pair, at worst a take the undo step does not cover.
- * So it is refused while the tape or the album records, the same guard the link chord has (kennel/kn_pairs.c). */
+ * So it is refused while the tape or the album records, the same guard the link chord has (kennel/kn_pairs.c), and
+ * through the same accessor: op1_tape_transport also calls the punch-quantize fade-out window recording (tape state
+ * 4 or 5 while the run state already says 2), which a bare read of the run state would let a toggle through. */
 int kn_stefan_set(int on)
 {
     int r = 0;
-    if (!on != !kn_stefan[0] && (TAPE_RUN == 1 || ALBUM_STATE == 6 || ALBUM_STATE == 7)) r = KN_STEFAN_EREC;
+    if (!on != !kn_stefan[0] && (op1_tape_transport() == OP1_TAPE_RECORDING || ALBUM_STATE == 6 || ALBUM_STATE == 7))
+        r = KN_STEFAN_EREC;
     else if (on && !kn_stefan[0]) r = stefan_on();
     else if (!on && kn_stefan[0]) stefan_off();
     kn_stefan[1] = (uint32_t)r;

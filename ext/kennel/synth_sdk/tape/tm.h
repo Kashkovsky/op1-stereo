@@ -44,4 +44,5 @@ void kn_stefan_service(void);                                    /* main loop: k
 extern volatile uint8_t kn_stefan_req;                           /* 1 on, 2 off: done by the main loop */
 extern volatile int32_t kn_stefan_res;                           /* its result */
 extern volatile uint32_t kn_stefan[6];
+extern uint32_t kn_stefan_expect;                                /* the FNV of R246's range stefan_on insists on */
 #endif

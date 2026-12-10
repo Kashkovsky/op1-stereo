@@ -51,6 +51,9 @@ enum { DU_HELLO = 1, DU_BEGIN = 2, DU_DATA = 3, DU_END = 4, DU_COMMIT = 5, DU_AB
  * one group byte. */
 #define DU_STATS_MAX  16                                        /* words per group (a 70-byte message at 12) */
 enum { DU_STATS_REC = 0 };                                      /* group: kennel/kn_rec.c + tape/tm.c (KN_REC_STATS_N) */
+_Static_assert(4 * DU_STATS_MAX <= DU_INV_CHUNK, "a full STATS reply's words must fit a wide reply's chunk");
+_Static_assert(DU_SYSEX_HDR + 3 + (1 + 4 + 4 * DU_STATS_MAX + 6) / 7 * 8 + 1 <= DU_USB_MAX_MSG,
+               "a full STATS reply must fit the OP-1's USB-MIDI input");
 enum { DU_L1_STATUS = 0, DU_L1_START = 1 };                     /* action */
 enum { DU_L1_IDLE = 0, DU_L1_BUSY = 1, DU_L1_SAVED = 2, DU_L1_FAILED = 3 };   /* state: none asked for since boot,
                                                                  * being written, the file is there, the last one failed */

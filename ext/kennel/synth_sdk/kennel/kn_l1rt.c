@@ -39,7 +39,8 @@ volatile uint32_t kn_l1rt[6];
 /* host test: an L1 image to read and write (harness/l1rt_test.c) */
 uint8_t kn_l1rt_host_l1[0xC000];
 uint16_t kn_l1rt_host_blocks;
-int kn_l1rt_host_fail_write = -1;                        /* the kn_l1rt_host_writes-th block write drops its data */
+int kn_l1rt_host_fail_write = -1;                        /* the kn_l1rt_host_writes-th block write goes wrong */
+int kn_l1rt_host_fail_mode;                              /* 0: it drops the data; 1: it writes the wrong bytes */
 int kn_l1rt_host_writes;                                 /* block writes so far (a test sets the one above from it) */
 static void dtest_read(uint32_t a, uint32_t *d0, uint32_t *d1)
 {
@@ -49,7 +50,9 @@ static void dtest_read(uint32_t a, uint32_t *d0, uint32_t *d1)
 }
 static void dtest_write(uint32_t a, uint32_t d0, uint32_t d1)
 {
-    if (kn_l1rt_host_writes++ == kn_l1rt_host_fail_write) return;
+    const int bad = kn_l1rt_host_writes++ == kn_l1rt_host_fail_write;
+    if (bad && !kn_l1rt_host_fail_mode) return;          /* mode 0: nothing lands, so the block keeps R246's bytes */
+    if (bad) { d0 ^= 0x5A5A5A5Au; d1 ^= 0x5A5A5A5Au; }   /* mode 1: a block half written, which only a rewrite mends */
     uint8_t *p = kn_l1rt_host_l1 + (a - 0xFFA00000u);
     for (int i = 0; i < 4; i++) { p[i] = (uint8_t)(d0 >> (8 * i)); p[4 + i] = (uint8_t)(d1 >> (8 * i)); }
 }

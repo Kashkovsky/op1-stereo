@@ -243,13 +243,16 @@ same as on STEFAN's writer and on the stereo tape bus (`stereo-fx.md`):
   cannot fight over them; it still owns the gather-head poke.
 - Neither owner can change its mind during a take: the link chord already does nothing while the tape or the album
   records, and the STEFAN switch now refuses the same way (`kn_stefan_set` returns `KN_STEFAN_EREC`, the row toasts
-  `stop recording first`). Without that guard a toggle mid-take would hand the rest of the take to the other
-  writer, and a pair take would finish on one track.
+  `stop recording first`). Both read the transport through `op1_tape_transport()`, which calls the punch-quantize
+  fade-out window recording too (tape state 4 or 5 while the run state already reads 2), so a toggle cannot slip in
+  between a punch-out and the block that finishes the take. Without that guard a toggle mid-take would hand the
+  rest of the take to the other writer, and a pair take would finish on one track.
 - The two owners ask from different threads: the link from the KeyHandler, STEFAN from the main loop. `kn_rec_hook`
   does the owner's byte and the install that follows it with interrupts off, so a key that arrives inside the main
-  loop's call cannot leave the pokes and the "in L1" flag disagreeing. The section is two 4-byte DTEST reads and
-  two 4-byte DTEST writes, each of which `kennel/kn_l1rt.c` already masks interrupts for one 8-byte block at a
-  time, so this joins four short windows into one of a few microseconds against the block's 1.45 ms. Deferring the
+  loop's call cannot leave the pokes and the "in L1" flag disagreeing. The section is eight DTEST accesses: a read
+  of each site's 8-byte block, then the read, write and read-back `kn_l1rt_write` does at each site. `kennel/kn_l1rt.c`
+  already masks interrupts for every one of them, so this joins eight short windows into one of a few microseconds
+  against the block's 1.45 ms (taking the hook out skips the first loop, so it is six). Deferring the
   link's install to the main loop was the alternative; it would need a request byte, a second path for the refused
   toast, and would leave a window where the pair plays stereo but a take started in it is still mono.
 - The dispatcher picks the writer per block: STEFAN's `tm_rec_entry` while STEFAN is live, else the pair writer for
@@ -449,9 +452,14 @@ forgets a pair lift. The pair tests:
 - `stefan_guard_test.c`: `kennel/kn_rec.c`'s install over `kennel/kn_l1rt.c`'s host L1 image, and the STEFAN
   switch's guard. Either owner alone keeps the two `CALL`s in and both letting go takes them out; bytes that are
   not R246's write nothing at all; a write that does not read back puts both sites back, the failed one included,
-  and leaves no owner wanting a hook that is not there. Then the switch refused while the tape records, the album
-  records and the album mixes down, in both directions, with nothing attached or poked, and a request for the state
-  it is already in never refused. `run.sh` greps `screens/tfscreen.c` for the row's toast text.
+  and leaves no owner wanting a hook that is not there. The failed write is run twice: once dropping its data and
+  once leaving the wrong bytes behind (`kn_l1rt_host_fail_mode`), which is the case a rollback that skipped the
+  site it failed on would not mend. Then the switch refused while the tape records, the album records, the album
+  mixes down and inside the punch-quantize fade-out window, in both directions, with nothing attached or poked; a
+  request for the state it is already in never refused; `stefan_on` from end to end with the tape playing, and
+  `stefan_on` with the record hook refusing it, which must give back the gather head, R246's range and the STEFAN
+  wish, so that a later unlink still takes the hook out of L1. `run.sh` greps `screens/tfscreen.c` for the row's
+  toast text.
 - `pairs_rec_test.c`: a model of R246's own recorder (`model_r246_rec.h`: the five stages of `0xFFA06334` and the
   state it keeps between calls, with our own interpolation kernel) under `kennel/kn_rec.c`'s pair writer. A pair
   take against two mono takes of its sides, from either track of either pair, with the slot FX's side and the
@@ -467,8 +475,10 @@ forgets a pair lift. The pair tests:
   refused.
 - `l1dump_test.c` and `l1dump_fetch_test.mjs`: among the SysEx commands, `STATS` (group 0) - a core without it,
   an unknown group, a payload that is not one byte, a group too wide for the reply, every word back whole including
-  one with all 32 bits set, and no flash written; then the fetch page's **Read stereo-rec stats** against the reply
-  the firmware gave.
+  one with all 32 bits set, a full group of `DU_STATS_MAX` words (every reply checked against `DU_USB_MAX_MSG`, the
+  length the OP-1's USB-MIDI input stops above; `devupd/du.h` asserts the same bound, and that the words fit a wide
+  reply's chunk, at compile time), and no flash written; then the fetch page's **Read stereo-rec stats** against the
+  reply the firmware gave.
 - `pairs_undo_test.c`: a model of the core's tape and clipboard API, with undo's edits asked for on its keys and run by
   its main-loop service. Bounce on a pair (below and past full scale), merge of a lift of all four, a pair lift merged
   and pasted onto either pair, one side of a pair, and a mono lift.

@@ -250,11 +250,13 @@ static uint8_t want[KN_REC_OWNERS];
  * it must be one step, or a key that arrives inside the main loop's call leaves the pokes and kn_rec_state[1]
  * disagreeing - the hook in L1 with nobody owning it, or out of L1 with an owner that thinks it is in.
  *
- * Interrupts off for the whole of it, rather than deferring the link's install to the main loop: the section is two
- * 4-byte reads and two 4-byte writes through DTEST, which kennel/kn_l1rt.c already does with interrupts off one
- * 8-byte block at a time, so this only joins four of those windows into one - a few microseconds against the
- * block's 1.45 ms. Deferring would need a request byte, a second toast path for a refused install, and would leave
- * a window where the pair plays stereo but a take that started in it is still mono. */
+ * Interrupts off for the whole of it, rather than deferring the link's install to the main loop: the section is
+ * eight DTEST accesses - a read of each site's 8-byte block, then for each site the read, write and read-back
+ * kn_l1rt_write does - and kennel/kn_l1rt.c already runs every one of them with interrupts off for its own csync'd
+ * pair of MMR writes. So this joins eight short windows into one - a few microseconds against the block's 1.45 ms.
+ * Taking the hook out skips the first loop, so it is six. Deferring would need a request byte, a second toast path
+ * for a refused install, and would leave a window where the pair plays stereo but a take that started in it is
+ * still mono. */
 int kn_rec_hook(int owner, int on)
 {
     if (owner < 0 || owner >= KN_REC_OWNERS) return 0;
