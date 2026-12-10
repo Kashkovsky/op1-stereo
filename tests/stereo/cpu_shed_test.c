@@ -1,5 +1,5 @@
-/* Host test: the overload guard sheds the tape's stereo stages before it blames a plugin (kennel/kn_shed.c
- * kn_bypass_tick, screens/usbtrack.c kn_tape_shed).
+/* Host test: the overload guard sheds the tape's stereo stages, then a stereo slot FX's stereo, before it blames a
+ * plugin (kennel/kn_shed.c kn_bypass_tick, screens/usbtrack.c kn_tape_shed, kennel/kn_side.c kn_side_shed_now).
  *   cc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DOP1_HOST -I tests/stereo \
  *      -I ext/kennel/synth_sdk -I ext/kennel/synth_sdk/plugins/strip tests/stereo/cpu_shed_test.c -o /tmp/cpu_shed_test
  * The core's insert path (kn_tape_run, tp_decide) with the real strip (ts_block) and the guard's count, block by block
@@ -7,6 +7,7 @@
  * Copyright (C) 2026 the op1-stereo authors. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #include "../../ext/kennel/synth_sdk/screens/usbtrack.c"
 #include "../../ext/kennel/synth_sdk/kennel/kn_shed.c"
+#include "../../ext/kennel/synth_sdk/kennel/kn_side.c"
 #include "../../ext/kennel/synth_sdk/plugins/strip/ts_dsp.h"
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +21,8 @@ int16_t tr_host_gain = 32767;
 volatile uint8_t sc_blk, tr_at;
 int fr_tracks_needed(void) { return 0; }
 volatile uint8_t kn_pair_link;
+int16_t kn_side_host_tape[2][KN_SIDE_N], kn_side_host_vol[4], kn_side_host_lev[4], kn_side_host_pan[4], kn_side_host_tl;
+int32_t kn_side_host_track;
 int32_t host_vs[6 * 6];
 uint8_t host_active[6];
 int host_play_mode;
@@ -105,6 +108,38 @@ int main(void)
     }
     CHECK(same && blames > 10, "no width: blame on the base count's blocks (same %d, blames %d)", same, blames);
     CHECK(toasts == toasts0, "no width: no shed toast");
+
+    /* 4. a stereo FX in the synth / drum slot (dispatcher.c: kn_side_ran each block it renders stereo, none while shed):
+     *    an overload turns it mono first, once, latched; then the FX is blamed as before */
+    {
+        set_track(0, OP1_TAPE_ON, 0);
+        for (int b = 0; b < 20; b++) guard_block(100000, &st);
+        toasts = 0; blamed = 0;
+        for (int b = 0; b < 64; b++) { kn_side_ran = !kn_side_shed; blamed |= guard_block(BLOCK + 1000, &st); }
+        CHECK(!blamed && kn_side_shed && toasts == 1 && !strcmp(toast_text, "FX stereo off: CPU"),
+              "64 overruns with slot stereo: it goes mono, no FX blamed (blamed %d, shed %d, '%s')", blamed, kn_side_shed, toast_text);
+        int at = -1;
+        for (int b = 0; b < 64 && at < 0; b++) { kn_side_ran = !kn_side_shed; if (guard_block(BLOCK + 1000, &st)) at = b; }
+        CHECK(at == 63 && toasts == 1, "overruns go on mono: the FX is blamed at block 64 (%d)", at);
+        for (int b = 0; b < 300; b++) { kn_side_ran = !kn_side_shed; guard_block(100000, &st); }
+        CHECK(kn_side_shed, "the shed holds under low load");
+        kn_side_shed = 0;                                       /* dispatcher.c fx_init: another FX in the slot */
+        /* width and slot stereo together: the width goes first, then the slot's stereo, then a plugin */
+        set_track(0, wide, 0);
+        tp_decide();
+        for (int b = 0; b < 20; b++) { kn_side_ran = 1; guard_block(100000, &st); }
+        toasts = 0;
+        int first = -1, second = -1, third = -1;
+        for (int b = 0; b < 3 * 64 + 10 && third < 0; b++) {
+            kn_side_ran = !kn_side_shed;
+            const int g = guard_block(BLOCK + 1000, &st);
+            if (first < 0 && kn_tape_wshed) first = b;
+            if (second < 0 && kn_side_shed) second = b;
+            if (g) third = b;
+        }
+        CHECK(first == 63 && second == 127 && third == 191 && toasts == 2, "width, then slot stereo, then a plugin (%d %d %d, %d toasts)",
+              first, second, third, toasts);
+    }
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "ok", checks, fails);
     return fails != 0;

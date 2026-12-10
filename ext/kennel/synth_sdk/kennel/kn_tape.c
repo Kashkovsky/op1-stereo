@@ -256,8 +256,10 @@ void kn_tape_finish(void)
 
 #ifdef OP1_HOST
 #define fr_capture()                                  /* host tests of this file: no FX2 routing linked */
+#define kn_side_monitor()
 #else
 void fr_capture(void);                                /* FX2 routing (screens/fxroute.c): the instrument part */
+void kn_side_monitor(void);                           /* kennel/kn_side.c: a stereo slot FX's side on tape L / R */
 #endif
 #if KN_DIAG
 static void ci_metro_body(void);
@@ -273,7 +275,8 @@ kn_audio_text static void ci_metro_body(void)
 kn_audio_text void ci_metro_render(void)
 #endif
 {
-    fr_capture();                                     /* first: tape L / R hold tape + instrument, no click yet */
+    kn_side_monitor();                                /* first: a stereo slot FX's side next to loop 1's fold */
+    fr_capture();                                     /* then: tape L / R hold tape + instrument, no click yet */
     kn_features_tick();                               /* features' clock tick (kn_core.c) */
 #if KN_DIAG
     for (uint32_t i = 0, n = audio.n_block; i < n; i++) { KD_T0(tb); audio.block[i](); KD_LEAF(KD_SRC(KD_K_FEAT, block_feat[i]), tb); }

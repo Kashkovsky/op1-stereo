@@ -33,6 +33,7 @@
 #include "../kn_mem.h"                 /* kn_audio_text */
 #include "../kennel/kn_src.h"            /* page 7's named sources (test build) */
 #include "../op1_feature.h"
+#include "../kennel/kn_side.h"          /* a stereo FX in the synth / drum slot */
 #define SF_SHARED                         /* sf_text: kennel/kn_text.c's copy in the firmware (core image budget) */
 #include "stroke_font.h"
 
@@ -111,6 +112,7 @@ kn_audio_text void fr_snap(void)                                          /* aud
     *(volatile uint8_t *)0x01DD591E = 0;                    /* the stock body of 0x019C9D04 */
 #endif
     sc_blk++;                                               /* once per block, after the tape mix (sidechain freshness) */
+    kn_side_block(&kn_side);                                /* a slot FX's stereo part: none until this block's render */
     if (sc_want) sc_want--;
 #ifndef OP1_HOST
     {                                                       /* STEFAN (tape/tm.c): its mix over tape L / R, the next
